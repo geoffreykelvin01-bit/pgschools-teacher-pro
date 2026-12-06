@@ -1,1 +1,47 @@
-# pgschools-teacher-pro
+# PGSchools Teacher Pro — curriculum-aware scheme builder 0.4.0
+
+A standalone Cloudflare Workers + D1 + R2 progressive web application foundation for individual teachers. Supports CBC/CBE, 8-4-4 and international curriculum selections; freemium account field; teacher profile; structured document drafting; saved documents; print-to-PDF via browser.
+
+## Important status
+This is an initial working foundation, not a production-complete product. The current foundation has email/password registration and login, teacher profiles, document CRUD and browser print/PDF. Email verification, password reset, payment/subscription integration, DOCX export, curriculum-specific validated templates, account recovery, broader security rate limiting and privacy/terms pages still need implementation and testing before public launch. AI-assisted drafting is now wired to a server-side Gemini API secret; it has not yet been live-tested without your API key. Do not expose it to public users until those are complete.
+
+## Deploy setup
+1. Create a NEW Cloudflare D1 database named `pgschools-teacher-pro`.
+2. Replace the placeholder `database_id` in `wrangler.toml` with that new database ID.
+3. Create a NEW R2 bucket named `pgschools-teacher-pro-files`.
+4. Apply both schemas: `npx wrangler d1 execute pgschools-teacher-pro --remote --file=migrations/0001_init.sql` and `npx wrangler d1 execute pgschools-teacher-pro --remote --file=migrations/0002_ai_usage.sql`.
+5. Install dependencies: `npm install`.
+6. Test locally: `npm run dev`.
+7. Deploy only after review: `npm run deploy`.
+
+Do not reuse either existing app's production database or storage bucket. The app is deliberately isolated.
+
+## Connected teaching documents (0.3.0)
+A saved scheme of work can now be used as the source context for generating lesson plans and records of work. In the document library, choose **Use scheme** on a scheme-of-work entry. The editor pre-fills the subject, class, term, and scheme breakdown, and sends the selected scheme securely to the AI generation endpoint. Save the generated document to retain its link to the source scheme. A linked record of work is still a proposed draft until the teacher confirms what was actually taught.
+
+Apply the new migration before deploying this version: `npx wrangler d1 execute pgschools-teacher-pro --remote --file=migrations/0003_connected_documents.sql`. Existing saved documents remain unchanged.
+
+## Current document types
+Lesson plans, schemes of work, records of work, lesson notes, assessment records, class registers, teacher appraisal, teaching timetables and professional reports.
+
+## Security note
+Passwords are PBKDF2-SHA-256 hashed with per-user random salts; session tokens are random and only their SHA-256 hashes are stored. Before production add rate limits, email verification, CSRF protections appropriate to deployment, account recovery, retention policy and security review. Cookie sessions require HTTPS.
+
+## AI setup (required for AI generation)
+1. Create or use a Gemini API key in Google AI Studio.
+2. Set it as a Cloudflare Worker secret: `npx wrangler secret put GEMINI_API_KEY`. Never put the key in browser JavaScript or commit it to Git.
+3. Optional model override: set `GEMINI_MODEL` in Worker variables. Default is `gemini-3.8-flash`. The integration uses Google's recommended Interactions API and requests structured JSON output.
+4. Free accounts are limited to 5 AI generations per UTC day in this starter build. This is a basic product limit, not a complete abuse-prevention system.
+5. AI drafts must be reviewed by the teacher. The system does not certify compliance with any ministry, examination board or school policy.
+
+## Curriculum-aware scheme builder (0.4.0)
+The scheme-of-work editor now captures term/semester, teaching weeks, periods per week, strand/subject area, sub-strand/unit, overall outcomes, competencies/curriculum priorities, learning experiences, resources, assessment approach and differentiation. The AI request receives these structured details and asks for a numbered weekly sequence using the selected curriculum's terminology. It explicitly avoids fabricated official syllabus codes, prescribed references or claims of official compliance. Teachers must verify syllabus alignment, school calendar and weekly allocation before use. The generated weekly breakdown remains editable.
+
+No additional database migration is required for this release; scheme fields are stored in the existing document JSON content.
+
+
+## Version 0.5.0 — Source-based curriculum intelligence
+
+Apply the new migration `0004_curriculum_sources.sql` after the previous three migrations. Teachers can save up to five curriculum source excerpts on the free plan. Each source is private to the signed-in teacher and can contain up to 20,000 characters of pasted text. The AI generation endpoint verifies source ownership and uses the selected excerpt as reference context. It is instructed to distinguish source-supported requirements from missing information and editable suggestions.
+
+**Current scope:** this release accepts pasted text. It does not yet upload or extract PDF, DOCX, scanned pages or images. Copy the relevant text from the syllabus and paste it into the source library. Keep the original official document for checking page references and context. AI output still requires teacher verification and is not an official curriculum approval.

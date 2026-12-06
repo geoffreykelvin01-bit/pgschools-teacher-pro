@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS ai_usage (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ usage_date TEXT NOT NULL DEFAULT (DATE('now')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ai_usage_user_date_idx ON ai_usage(user_id, usage_date);
