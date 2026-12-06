@@ -45,3 +45,9 @@ No additional database migration is required for this release; scheme fields are
 Apply the new migration `0004_curriculum_sources.sql` after the previous three migrations. Teachers can save up to five curriculum source excerpts on the free plan. Each source is private to the signed-in teacher and can contain up to 20,000 characters of pasted text. The AI generation endpoint verifies source ownership and uses the selected excerpt as reference context. It is instructed to distinguish source-supported requirements from missing information and editable suggestions.
 
 **Current scope:** this release accepts pasted text. It does not yet upload or extract PDF, DOCX, scanned pages or images. Copy the relevant text from the syllabus and paste it into the source library. Keep the original official document for checking page references and context. AI output still requires teacher verification and is not an official curriculum approval.
+
+## Version 0.6.0 — Quick lesson
+Apply `migrations/0005_quick_lessons.sql` (three tables/indexes). New page **Quick lesson**: enter class, subject, date and a request (or leave blank to continue the scheme). Each class+subject keeps its own progress, scheme text and notes; **Next lesson** generates the following lesson for the next school day. Lessons are saved separately from the 25-document free limit. Free accounts get 30 generations per day (set `AI_DAILY_LIMIT` to change). AI errors now show Google's error code on screen. Generation sends one lesson only and asks the model for low thinking effort, with an automatic fallback if the parameter is rejected.
+
+### Record of work (0.6.1)
+Every generated lesson feeds a term **Daily Records of Work** table (No., Day, Date, Wk, Ls, Strand, Sub-strand, Learning outcome, Resources, Remarks), grouped by week and printable. After teaching, the teacher types a remark under the lesson; it is kept even if the lesson is regenerated. No new migration.
