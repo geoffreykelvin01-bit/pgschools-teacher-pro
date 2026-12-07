@@ -51,3 +51,8 @@ Apply `migrations/0005_quick_lessons.sql` (three tables/indexes). New page **Qui
 
 ### Record of work (0.6.1)
 Every generated lesson feeds a term **Daily Records of Work** table (No., Day, Date, Wk, Ls, Strand, Sub-strand, Learning outcome, Resources, Remarks), grouped by week and printable. After teaching, the teacher types a remark under the lesson; it is kept even if the lesson is regenerated. No new migration.
+
+## Version 0.7.0
+Apply `migrations/0006_teacher_tools.sql` and add `"/s/*"` to `run_worker_first` in `wrangler.toml`.
+New: Today page (timetable, generate the whole week), Term & timetable (calendar, holidays, curriculum notes), scheme upload (.docx), worksheet / quick quiz / learner notes with marking schemes, teacher reflection that adjusts the next lesson, Word (.docx) export for every document, assessments with KJSEA performance levels, read-only share link for the HOD, Kiswahili lesson plans, offline viewing of saved plans, sign-in and sign-up rate limits, draft privacy and terms pages.
+Not included: email verification, password reset (need an email service) and M-Pesa payments (need Safaricom Daraja credentials).

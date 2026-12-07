@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Shared lesson plans · PGSchools Teacher Pro</title><link rel="stylesheet" href="/styles.css">
+<style>body{background:#f4f7fb;padding:18px}.sh{max-width:1100px;margin:0 auto}.sh-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.sh details{background:#fff;border:1px solid #d8e0ea;border-radius:10px;margin-bottom:8px}.sh summary{cursor:pointer;padding:11px 14px;font-weight:700;font-size:13px}.sh details .ql{padding:6px 14px 14px}.sh-note{font-size:12px;color:#5b6b82}@media print{.sh-top button,.sh details:not([open]){display:none}body{padding:0;background:#fff}}</style></head>
+<body><div class="sh"><div class="sh-top"><div><p class="eyebrow" style="margin:0">READ-ONLY VIEW</p><h2 id="shTitle" style="margin:2px 0">Loading…</h2><span class="sh-note" id="shSub"></span></div><div><button class="secondary" id="shRec" type="button">Record of work</button> <button class="secondary" onclick="window.print()" type="button">🖨 Print</button></div></div><div class="panel" style="padding:16px" id="shBody"></div></div>
+<script src="/docx.js"></script><script src="/render.js"></script>
+<script>
+(async()=>{
+const R=PGR,tok=location.pathname.split('/').pop(),body=document.getElementById('shBody');
+try{
+ const r=await fetch('/api/share/'+encodeURIComponent(tok)),d=await r.json();if(!r.ok)throw new Error(d.error||'Not found');
+ const p=d.teacher||{};document.getElementById('shTitle').textContent=d.class_name+' · '+d.subject;
+ document.getElementById('shSub').textContent='Shared by '+(p.full_name||'a teacher')+(p.school_name?' · '+p.school_name:'')+'. You can view and print but not edit.';
+ const rows=d.lessons.map(l=>({lesson_no:l.lesson_no,date:l.date,week_no:l.week_no,strand:l.content.strand||'',sub_strand:l.content.sub_strand||'',slo:String(l.content.slos||'').split('\n')[0].replace(/^\s*[•\-*]\s*/,''),resources:l.content.resources||'',remark:l.content.remark||''}));
+ const rec=()=>{body.innerHTML=R.toHtml(R.recordModel({track:d.track,rows},d.class_name,d.subject,p))};
+ const plans=()=>{body.innerHTML=d.lessons.length?d.lessons.slice().reverse().map((l,i)=>`<details${i===0?' open':''}><summary>Lesson ${l.lesson_no} · ${R.esc(R.longDate(l.date))} · ${R.esc(l.content.sub_strand||'')}</summary>${R.toHtml(R.lessonModel(l,p))}</details>`).join(''):'<p class="muted">No lessons yet.</p>'};
+ document.getElementById('shRec').onclick=()=>{const b=document.getElementById('shRec');if(b.dataset.m==='plans'){rec();b.dataset.m='rec';b.textContent='Lesson plans'}else{plans();b.dataset.m='plans';b.textContent='Record of work'}};
+ plans();document.getElementById('shRec').dataset.m='plans';
+}catch(e){document.getElementById('shTitle').textContent='Link unavailable';body.innerHTML='<p>'+R.esc(e.message)+'</p>'}
+})();
+</script></body></html>
