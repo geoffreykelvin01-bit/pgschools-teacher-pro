@@ -11,8 +11,5 @@ run_worker_first = ["/api/*", "/s/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "pgschools-teacher-pro"
-database_id = "REPLACE_WITH_YOUR_NEW_D1_DATABASE_ID"
+database_id = "d41a3095-5d75-4a05-9139-ad4381c159c1"
 
-[[r2_buckets]]
-binding = "FILES"
-bucket_name = "pgschools-teacher-pro-files"
