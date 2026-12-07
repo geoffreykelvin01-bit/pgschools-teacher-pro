@@ -34,10 +34,10 @@ $t('#tWeek').onclick=async()=>{
  const groups={};let total=0;
  for(const d of days){if(!R.isTeaching(d,st.calendar))continue;for(const i of slots(d,st)){if(have.has(key(i.class_name,i.subject,d)))continue;const k=(i.class_name+'|'+i.subject).toLowerCase();(groups[k]=groups[k]||[]).push({...i,date:d});total++}}
  if(!total){msg.textContent='Every lesson this week already has a plan.';return}
- if(!confirm(`Generate ${total} lesson plan${total>1?'s':''} for this week? This can take a few minutes and counts toward your daily limit.`))return;
+ if(!confirm(`Generate ${total} lesson plan${total>1?'s':''} for this week? Each one is a separate request to Google's AI, and a free Google key may only allow about 20 a day. This can take several minutes.`))return;
  weekBusy=true;stopFlag=false;const btn=$t('#tWeek');btn.textContent='■ Stop';let done=0,failed='';
  const run=async list=>{for(const it of list){if(stopFlag||failed)return;try{await api('/quick/generate',{method:'POST',body:JSON.stringify({class_name:it.class_name,subject:it.subject,date:it.date,request:'',settings:{}})});done++;msg.textContent=`Generated ${done} of ${total}…`;loadToday()}catch(e){failed=e.message;return}}};
- const queue=Object.values(groups);const workers=Array.from({length:Math.min(3,queue.length)},async()=>{while(queue.length&&!stopFlag&&!failed)await run(queue.shift())});
+ const queue=Object.values(groups);const workers=Array.from({length:Math.min(2,queue.length)},async()=>{while(queue.length&&!stopFlag&&!failed)await run(queue.shift())});
  await Promise.all(workers);weekBusy=false;btn.textContent='✦ Generate whole week';
  msg.textContent=failed?`Stopped after ${done} of ${total}: ${failed}`:`Done: ${done} of ${total} lesson plans ready.`;loadToday();
 };

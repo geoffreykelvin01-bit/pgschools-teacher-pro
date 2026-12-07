@@ -2,37 +2,41 @@ const json = (data, status=200) => new Response(JSON.stringify(data), {status, h
 const uid = () => crypto.randomUUID();
 const enc = new TextEncoder();
 async function digest(value){const b=await crypto.subtle.digest('SHA-256',enc.encode(value));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
-async function passwordHash(password,salt){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:100000,hash:'SHA-256'},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+async function passwordHash(password,salt){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:210000,hash:'SHA-256'},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 function cookieToken(req){return (req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('pg_tp_session='))?.slice(14)||'';}
 function cookie(value,maxAge){return `pg_tp_session=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;}
 async function auth(req,env){const token=cookieToken(req);if(!token)return null;const hash=await digest(token);const row=await env.DB.prepare('SELECT users.id,users.email,users.plan FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=? AND sessions.expires_at>?').bind(hash,Date.now()).first();return row||null;}
 async function body(req){try{return await req.json()}catch{return null}}
 const dailyLimit=env=>Number(env.AI_DAILY_LIMIT)||30;
-function aiError(r){const m=String(r.message||'').replace(/\s+/g,' ').slice(0,180);return 'The AI service could not generate this right now'+(r.status?` (error ${r.status}${m?': '+m:''})`:(m?` (${m})`:''))+'. Please try again in a moment.'}
+function aiError(r){const m=String(r.message||'').replace(/\s+/g,' ').slice(0,200);
+ if(r.status===429)return 'Google says the free daily limit for your AI key has been used up'+(m?` (${m})`:'')+'. It resets at midnight Pacific time. To continue now, turn on billing in Google AI Studio, or set a second model (GEMINI_FALLBACK_MODEL) in the Worker variables.';
+ return 'The AI service could not generate this right now'+(r.status?` (error ${r.status}${m?': '+m:''})`:(m?` (${m})`:''))+'. Please try again in a moment.'}
 async function gemini(env,prompt,schema){
- const model=env.GEMINI_MODEL||'gemini-3.8-flash';
- const base={model,input:prompt,store:false,response_format:{type:'text',mime_type:'application/json',schema}};
- const variants=[{...base,generation_config:{thinking_level:'low'}},base];
+ const models=[env.GEMINI_MODEL||'gemini-3.8-flash',env.GEMINI_FALLBACK_MODEL].filter((x,i,a)=>x&&a.indexOf(x)===i);
  let last={status:0,message:''};
- for(let i=0;i<variants.length;i++){
-  let retried=false;
-  while(true){
-   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),45000);
-   try{
-    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify(variants[i]),signal:ctl.signal});
-    const j=await r.json().catch(()=>({}));
-    if(r.ok){const raw=j?.output_text||j?.steps?.filter(x=>x.type==='model_output').flatMap(x=>x.content||[]).map(x=>x.text||'').join('')||'';return {ok:true,raw:raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')}}
-    last={status:r.status,message:j?.error?.message||j?.error?.status||''};console.error('Gemini failed',r.status,last.message);
-    if((r.status===503||r.status===429)&&!retried){retried=true;await new Promise(x=>setTimeout(x,1200));continue}
-    break;
-   }catch(e){return {ok:false,status:0,message:e.name==='AbortError'?'The AI took too long to respond':String(e.message||e)}}
-   finally{clearTimeout(timer)}
+ for(let mi=0;mi<models.length;mi++){
+  const base={model:models[mi],input:prompt,store:false,response_format:{type:'text',mime_type:'application/json',schema}};
+  const variants=[{...base,generation_config:{thinking_level:'low'}},base];
+  for(let i=0;i<variants.length;i++){
+   let retried=false;
+   while(true){
+    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),60000);
+    try{
+     const r=await fetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify(variants[i]),signal:ctl.signal});
+     const j=await r.json().catch(()=>({}));
+     if(r.ok){const raw=j?.output_text||j?.steps?.filter(x=>x.type==='model_output').flatMap(x=>x.content||[]).map(x=>x.text||'').join('')||'';return {ok:true,raw:raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')}}
+     last={status:r.status,message:j?.error?.message||j?.error?.status||''};console.error('Gemini failed',models[mi],r.status,last.message);
+     if(r.status===503&&!retried){retried=true;await new Promise(x=>setTimeout(x,1200));continue}
+     break;
+    }catch(e){last={status:0,message:e.name==='AbortError'?'The AI took too long to respond':String(e.message||e)};break}
+    finally{clearTimeout(timer)}
+   }
+   if(last.status!==400)break;
   }
-  if(last.status!==400)break;
+  if(![0,429,503,404].includes(last.status))break;
  }
  return {ok:false,...last};
 }
-
 const DAYS_MS=86400000;
 function randToken(){const b=crypto.getRandomValues(new Uint8Array(18));return btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 async function limited(env,key,max,sec){try{const now=Math.floor(Date.now()/1000);const r=await env.DB.prepare('SELECT count,window_start FROM rate_limits WHERE key=?').bind(key).first();if(!r||now-r.window_start>=sec){await env.DB.prepare('INSERT INTO rate_limits(key,count,window_start) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET count=excluded.count,window_start=excluded.window_start').bind(key,1,now).run();return false}if(r.count>=max)return true;await env.DB.prepare('UPDATE rate_limits SET count=count+1 WHERE key=?').bind(key).run();return false}catch{return false}}
