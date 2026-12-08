@@ -76,3 +76,26 @@ Apply `migrations/0007_scheme_rows.sql` (two ALTER statements).
 - Term plan → Built-in library has a matching **Curriculum** dropdown (only curricula that have schemes are listed).
 - The Word reader also understands 8-4-4 column names: Topic, Sub-topic, Objectives, Learning/Teaching activities, Learning/Teaching resources, References, Evaluation, Remarks.
 - Merged-library export keeps the curriculum; 8-4-4 and Other get their own files (e.g. `8-4-4-form3.json`).
+
+
+## Version 1.0.1 — focused teaching documents and device-first exports
+- Main document workflow is limited to lesson plans, schemes of work and records of work. Learner notes, assessment records and class registers are no longer offered for creation.
+- Generated documents export as Word (.docx) files to the user's device. The app keeps only a small local history (title, type, class, subject, curriculum and date) in browser storage; document contents are not saved to D1. Use the browser's Print / Save PDF action when a PDF copy is required. Browsers do not allow a website to silently write into arbitrary phone folders; users choose the download/save location.
+- Administrator uploads accept .zip, .docx and text-based .pdf schemes. ZIP review includes Select all. PDF text extraction is approximate and metadata/rows must be checked before upload. Scanned PDFs need OCR before importing.
+- Teachers can upload a text-based curriculum PDF as a private curriculum reference source.
+- PDF text extraction uses PDF.js from cdnjs; internet access is needed the first time the module loads.
+- Configure `ADMIN_EMAILS` with `geoffreykelvin01@gmail.com` in `wrangler.toml` (or Worker variables) before deployment to grant the requested administrator account.
+- Developer contact details are displayed in the About/Support section only after being confirmed for publication; phone/email are not embedded into public pages by default to reduce exposure.
+
+
+### Version 1.0.1 follow-up
+- Teacher Term plan upload now accepts text-based PDF schemes in addition to DOCX.
+- The administrator ZIP reader now processes PDF entries inside ZIP archives.
+- Removed Quick lesson and Assessments navigation/pages; legacy learner-mark and learner-note API routes are disabled. Term calendar/timetable and the term scheme-to-plans workflow remain.
+- The administrator allowlist defaults to geoffreykelvin01@gmail.com. Change it in wrangler.toml if ownership changes.
+
+- Term plan bulk generation now builds lesson plans and the term record of work in the browser, exports DOCX locally, and does not create quick-lesson rows in D1. The term planner no longer asks for a learner count.
+
+
+### Data cleanup migration (required once)
+Run `npx wrangler d1 execute pgschools-teacher-pro --remote --file=migrations/0008_remove_student_data.sql` to permanently remove old assessment marks, class-register/learner-note documents, and previously generated learner-facing extras. Back up the database first if any of those old records must be retained for legal or school-record reasons. This migration does not delete lesson plans or schemes of work.
