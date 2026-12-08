@@ -3,14 +3,14 @@ const root=typeof window!=='undefined'?window:globalThis;
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const norm=s=>String(s||'').toUpperCase().replace(/[^A-Z]/g,'');
 function fieldOf(h){const n=norm(h);if(!n)return '';
- if(/OUTCOME|MATOKEO/.test(n))return 'slo';
+ if(/OUTCOME|MATOKEO|OBJECTIVE|MALENGO/.test(n))return 'slo';
  if(/INQ|DADISI|DADASI|MASWALI|QUESTION/.test(n))return 'kiq';
  if(/EXPERIENCE|SHUGHULI|ACTIVIT/.test(n))return 'exp';
- if(/RESOURCE|VIFAA|NYENZO/.test(n))return 'res';
- if(/ASSESS|TATHMINI/.test(n))return 'ass';
- if(/REFL|MAONI/.test(n))return 'refl';
- if(/SUBSTRAND|SSTRAND|MADANDOGO|SUBSTR/.test(n))return 'sub';
- if(/STRAND|THEME|MADA/.test(n))return 'strand';
+ if(/RESOURCE|VIFAA|NYENZO|REFERENCE|MARUDIO|TEACHINGAID|LEARNINGAID/.test(n))return 'res';
+ if(/ASSESS|TATHMINI|EVALUATION|TATHMINI/.test(n))return 'ass';
+ if(/REFL|MAONI|REMARK|MAELEZO/.test(n))return 'refl';
+ if(/SUBSTRAND|SSTRAND|MADANDOGO|SUBSTR|SUBTOPIC|SUBMADA/.test(n))return 'sub';
+ if(/STRAND|THEME|MADA|TOPIC|MADA/.test(n))return 'strand';
  if(/^(WEEK|WK|WEK|WIKI)$/.test(n))return 'week';
  if(/^(LESSON|LSN|LS|FUNZO|KIPINDI)$/.test(n))return 'lesson';
  return '';
@@ -36,7 +36,7 @@ function parseXml(xml){
  for(const tbl of tables){
   const trs=[...tbl.children].filter(c=>c.localName==='tr');if(!trs.length)continue;
   const first=grid(trs[0]);
-  if(first.some(c=>norm(c.text)==='LEARNINGAREA')&&trs[1]){const vals=grid(trs[1]);first.forEach((h,i)=>{const k=norm(h.text),v=vals[i]&&vals[i].text;if(k==='GRADEPP'||k==='GRADE')meta.grade=v;if(k==='LEARNINGAREA')meta.subject=v;if(k==='TERM')meta.term=v;if(k==='YEAR')meta.year=v})}
+  if(first.some(c=>/^(LEARNINGAREA|SUBJECT)$/.test(norm(c.text)))&&trs[1]){const vals=grid(trs[1]);first.forEach((h,i)=>{const k=norm(h.text),v=vals[i]&&vals[i].text;if(k==='GRADEPP'||k==='GRADE'||k==='CLASS'||k==='FORM'||k==='STANDARD'||k==='STD')meta.grade=(k==='FORM'&&/^\d$/.test(v||''))?'Form '+v:((k==='STANDARD'||k==='STD')&&/^\d$/.test(v||''))?'Standard '+v:v;if(k==='LEARNINGAREA'||k==='SUBJECT')meta.subject=v;if(k==='TERM')meta.term=v;if(k==='YEAR')meta.year=v})}
   let hi=-2;
   for(let i=0;i<Math.min(trs.length,4);i++){const cs=grid(trs[i]);const fs=cs.map(c=>fieldOf(c.text));const distinct=new Set(fs.filter(Boolean));if(distinct.size>=4&&(distinct.has('slo')||distinct.has('sub')||distinct.has('exp'))){hi=i;colField={};width=widthOf(cs);cs.forEach((c,k)=>{const f=fs[k];if(f)for(let j=0;j<c.span;j++)colField[c.col+j]=f});break}}
   if(hi===-2){if(colField&&widthOf(first)===width)hi=-1;else continue}

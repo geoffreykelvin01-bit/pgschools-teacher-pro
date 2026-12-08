@@ -56,3 +56,6 @@
 .adm-skip{margin-top:14px;padding:12px 14px;background:var(--surface2);border-radius:10px;font-size:12px;color:var(--muted)}.adm-skip ul{margin:6px 0 0;padding-left:18px;max-height:160px;overflow:auto}.adm-skip small{color:var(--muted)}
 .adm-card code{background:var(--surface2);padding:1px 6px;border-radius:5px;font-size:12px}
 @media(max-width:700px){.adm-top{padding:10px 14px}.adm-back{display:none}.adm-card{padding:16px}.adm-wrap{padding:18px 12px 50px}}
+
+.adm-bulk{display:flex;align-items:center;gap:.6rem;margin-top:.8rem;flex-wrap:wrap;font-weight:600}
+.adm-bulk select{max-width:100%}

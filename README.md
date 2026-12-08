@@ -69,3 +69,10 @@ Apply `migrations/0007_scheme_rows.sql` (two ALTER statements).
 - **Grade 7-9 Term 3 schemes.** 46 new Word schemes were read into `public/library/` (grade7/8/9.json and index.json), bringing the built-in library to 234 schemes. Copies with identical lessons were skipped. The PDF schemes in that zip, and two Msomiplus files that only read 6 and 8 lessons, were not added.
 - **Administrator portal at `/admin`.** Upload a .zip (or .docx files) of schemes; they are read in the browser, you confirm grade / learning area / term / edition, and they are stored in R2 (`library-extra/`) and appear in Term plan → Built-in library for every teacher straight away. Added schemes can be edited or deleted, and **Download merged library** produces a drop-in replacement for `public/library/` if you want them baked into the built-in files.
 - **Who is an administrator:** set `ADMIN_EMAILS` in `wrangler.toml` (comma-separated), then deploy. Those accounts see an "Administrator" link in the sidebar. No new migration; the existing `FILES` R2 bucket is used.
+
+## Version 0.9.1: curriculum choice in the administrator portal
+- The administrator portal now has a **Curriculum** choice for every scheme: **CBC / CBE** (PP1 to **Grade 12**, so senior school Grades 10 to 12 are included), **8-4-4** (Standard 1 to 8 and Form 1 to 4) and **Other** (IGCSE, IB, private; the class/grade is typed freely, e.g. "Year 10"). Set it for a whole upload at once ("Curriculum for these files") or per scheme in the check table. It is detected from file names such as "Form 3" or "8-4-4" when left on automatic.
+- Added schemes are stored with a `curriculum` field. Existing schemes (built-in and added) count as CBC, so nothing needs migrating.
+- Term plan → Built-in library has a matching **Curriculum** dropdown (only curricula that have schemes are listed).
+- The Word reader also understands 8-4-4 column names: Topic, Sub-topic, Objectives, Learning/Teaching activities, Learning/Teaching resources, References, Evaluation, Remarks.
+- Merged-library export keeps the curriculum; 8-4-4 and Other get their own files (e.g. `8-4-4-form3.json`).

@@ -24,7 +24,7 @@ const sec=R.addPage('term','Term plan','📚 <span>Term plan</span>',`
 <div class="page-heading"><p class="eyebrow">NO AI NEEDED</p><h1>Scheme of work to lesson plans</h1><p>Pick a built-in scheme or upload your own. The app turns every scheme row into a lesson plan and a record of work, instantly, with no AI limits.</p></div>
 <div class="panel form-panel tp-steps">
 <h3>1. Class</h3><div class="form-grid">
-<label>Class<input id="tClass" list="tClasses" placeholder="e.g. Grade 7" autocomplete="off"></label>
+<label>Class<input id="tClass" list="tClasses" placeholder="e.g. Grade 7, Grade 10 or Form 3" autocomplete="off"></label>
 <label>Learning area<input id="tSubject" list="tSubjects" placeholder="e.g. Mathematics" autocomplete="off"></label>
 <label>Term opens<input id="tStart" type="date"></label>
 <label>No. of learners<input id="tLearners" type="number" min="0" max="300"></label>
@@ -33,7 +33,7 @@ const sec=R.addPage('term','Term plan','📚 <span>Term plan</span>',`
 <datalist id="tClasses"></datalist><datalist id="tSubjects"></datalist>
 <h3>2. Scheme of work</h3>
 <div class="tp-tabs"><button type="button" class="secondary on" id="tabLib">Built-in library</button><button type="button" class="secondary" id="tabUp">Upload my scheme (.docx)</button></div>
-<div id="paneLib"><div class="form-grid"><label>Grade<select id="lGrade"></select></label><label>Learning area<select id="lSubject"></select></label><label>Term<select id="lTerm"></select></label><label>Version<select id="lVer"></select></label></div><button type="button" class="secondary" id="lUse">Use this scheme</button></div>
+<div id="paneLib"><div class="form-grid"><label>Curriculum<select id="lCurr"></select></label><label>Class / grade<select id="lGrade"></select></label><label>Learning area<select id="lSubject"></select></label><label>Term<select id="lTerm"></select></label><label>Version<select id="lVer"></select></label></div><button type="button" class="secondary" id="lUse">Use this scheme</button></div>
 <div id="paneUp" class="hidden"><label>Your scheme of work<input id="uFile" type="file" accept=".docx"></label><small class="muted">Word (.docx) tables with Week, Lesson, Strand, Sub-strand, Outcomes, Experiences, Resources and Assessment columns. For an old .doc file, open it in Word and Save As .docx.</small></div>
 <p class="message" id="tMsg2"></p><div id="tPrev" class="tp-prev"></div>
 <h3>3. Create</h3><p class="muted" id="tPlan">Choose a scheme first.</p>
@@ -44,14 +44,19 @@ const $=s=>sec.querySelector(s);
 async function init(){
  const st=await R.loadSettings();if(!$('#tStart').value)$('#tStart').value=(st.calendar||{}).term_start||'';
  try{const tr=(await api('/quick/tracks')).tracks||[];const u=k=>[...new Set(tr.map(t=>t[k]))];$('#tClasses').innerHTML=u('class_name').map(v=>`<option value="${esc(v)}">`).join('');$('#tSubjects').innerHTML=u('subject').map(v=>`<option value="${esc(v)}">`).join('')}catch{}
- const idx=await loadIndex();if(!$('#lGrade').options.length){fillGrade(idx)}
+ const idx=await loadIndex();if(!$('#lCurr').options.length){fillCurr(idx)}
 }
 const uniq=a=>[...new Set(a)];
-const gOrder=g=>g.startsWith('PP')?-1:+g.replace(/\D/g,'');
-function fillGrade(idx){$('#lGrade').innerHTML=uniq(idx.map(e=>e.grade)).sort((a,b)=>gOrder(a)-gOrder(b)).map(g=>`<option>${g}</option>`).join('');fillSubject()}
-function fillSubject(){const idx=libIdx||[],g=$('#lGrade').value;$('#lSubject').innerHTML=uniq(idx.filter(e=>e.grade===g).map(e=>e.subject)).sort().map(v=>`<option>${esc(v)}</option>`).join('');fillTerm()}
-function fillTerm(){const idx=libIdx||[],g=$('#lGrade').value,s=$('#lSubject').value;$('#lTerm').innerHTML=uniq(idx.filter(e=>e.grade===g&&e.subject===s).map(e=>e.term)).sort().map(v=>`<option>${v}</option>`).join('');fillVer()}
-function fillVer(){const idx=libIdx||[],g=$('#lGrade').value,s=$('#lSubject').value,t=$('#lTerm').value;$('#lVer').innerHTML=idx.filter(e=>e.grade===g&&e.subject===s&&e.term===t).map(e=>`<option value="${e.id}">${esc((/^\d{4}$/.test(e.label)?'Edition '+e.label:e.label)||'Standard')} (${e.n} lessons)</option>`).join('')}
+const CUR_NAMES={'CBC':'CBC / CBE','8-4-4':'8-4-4','Other':'Other'};
+const curOf=e=>CUR_NAMES[e.curriculum]?e.curriculum:'CBC';
+const gOrder=g=>g.startsWith('PP')?-1:(/^Form/.test(g)?100:0)+(+g.replace(/\D/g,'')||50);
+const inCur=()=>(libIdx||[]).filter(e=>curOf(e)===$('#lCurr').value);
+function fillCurr(idx){const have=['CBC','8-4-4','Other'].filter(c=>idx.some(e=>curOf(e)===c));$('#lCurr').innerHTML=(have.length?have:['CBC']).map(c=>`<option value="${c}">${CUR_NAMES[c]}</option>`).join('');fillGrade()}
+function fillGrade(){const idx=inCur();$('#lGrade').innerHTML=uniq(idx.map(e=>e.grade)).sort((a,b)=>gOrder(a)-gOrder(b)).map(g=>`<option>${esc(g)}</option>`).join('');fillSubject()}
+function fillSubject(){const idx=inCur(),g=$('#lGrade').value;$('#lSubject').innerHTML=uniq(idx.filter(e=>e.grade===g).map(e=>e.subject)).sort().map(v=>`<option>${esc(v)}</option>`).join('');fillTerm()}
+function fillTerm(){const idx=inCur(),g=$('#lGrade').value,s=$('#lSubject').value;$('#lTerm').innerHTML=uniq(idx.filter(e=>e.grade===g&&e.subject===s).map(e=>e.term)).sort().map(v=>`<option>${v}</option>`).join('');fillVer()}
+function fillVer(){const idx=inCur(),g=$('#lGrade').value,s=$('#lSubject').value,t=$('#lTerm').value;$('#lVer').innerHTML=idx.filter(e=>e.grade===g&&e.subject===s&&e.term===t).map(e=>`<option value="${e.id}">${esc((/^\d{4}$/.test(e.label)?'Edition '+e.label:e.label)||'Standard')} (${e.n} lessons)</option>`).join('')}
+$('#lCurr').onchange=fillGrade;
 $('#lGrade').onchange=fillSubject;$('#lSubject').onchange=fillTerm;$('#lTerm').onchange=fillVer;
 $('#tabLib').onclick=()=>{$('#paneLib').classList.remove('hidden');$('#paneUp').classList.add('hidden');$('#tabLib').classList.add('on');$('#tabUp').classList.remove('on')};
 $('#tabUp').onclick=()=>{$('#paneUp').classList.remove('hidden');$('#paneLib').classList.add('hidden');$('#tabUp').classList.add('on');$('#tabLib').classList.remove('on')};

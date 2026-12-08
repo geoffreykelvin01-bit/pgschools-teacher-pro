@@ -1,4 +1,4 @@
-const CACHE='pg-teacher-pro-v5',API='pg-teacher-pro-api';
+const CACHE='pg-teacher-pro-v6',API='pg-teacher-pro-api';
 const CORE=['/','/styles.css','/app.js','/docx.js','/render.js','/scheme.js','/termplan.js','/quick.js','/more.js','/theme.js','/manifest.webmanifest','/assets/teacher-pro-logo.png'];
 const OFFLINE_API=/^\/api\/(quick\/(lessons|record|tracks|day)|library\/extra|settings|assessments|auth\/me|profile)/;
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)))});
