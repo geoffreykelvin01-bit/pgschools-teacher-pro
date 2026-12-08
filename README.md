@@ -63,3 +63,9 @@ Apply `migrations/0007_scheme_rows.sql` (two ALTER statements).
 - `public/library/` holds 188 schemes (PP1 to Grade 9, Terms 1 and 2, parsed from the supplied Word files). `index.json` lists them; one JSON file per grade holds the rows.
 - Term plan page: pick a library scheme or upload one, then create every lesson plan and record of work at once. Quick lesson and Today use the scheme (no AI) unless a custom topic is typed. AI is only for custom topics, worksheets/quizzes/notes.
 - The AI prompt no longer includes the teacher's name or school.
+
+## Version 0.9.0: dark mode, Term 3 schemes, administrator portal
+- **Dark mode.** A moon/sun button (sign-in card, top bar, administrator portal) switches themes. The first visit follows the device setting; after that the choice is remembered. Lesson plans, records of work and previews stay on white paper so they read and print normally. The theme code is `public/theme.js`.
+- **Grade 7-9 Term 3 schemes.** 46 new Word schemes were read into `public/library/` (grade7/8/9.json and index.json), bringing the built-in library to 234 schemes. Copies with identical lessons were skipped. The PDF schemes in that zip, and two Msomiplus files that only read 6 and 8 lessons, were not added.
+- **Administrator portal at `/admin`.** Upload a .zip (or .docx files) of schemes; they are read in the browser, you confirm grade / learning area / term / edition, and they are stored in R2 (`library-extra/`) and appear in Term plan → Built-in library for every teacher straight away. Added schemes can be edited or deleted, and **Download merged library** produces a drop-in replacement for `public/library/` if you want them baked into the built-in files.
+- **Who is an administrator:** set `ADMIN_EMAILS` in `wrangler.toml` (comma-separated), then deploy. Those accounts see an "Administrator" link in the sidebar. No new migration; the existing `FILES` R2 bucket is used.

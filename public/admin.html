@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#082d68"><meta name="color-scheme" content="light dark"><script src="/theme.js"></script><link rel="icon" href="/assets/teacher-pro-logo.png"><title>Administrator · PGSchools Teacher Pro</title><link rel="stylesheet" href="/styles.css"></head><body>
+<header class="adm-top"><div class="adm-brand"><img src="/assets/teacher-pro-logo.png" alt=""><div><b>PGSchools Teacher Pro</b><span>ADMINISTRATOR PORTAL</span></div></div><div class="adm-right"><a class="secondary adm-back" href="/">← Back to the app</a><button type="button" class="theme-btn" data-theme-toggle aria-label="Switch theme">☾</button></div></header>
+<main class="adm-wrap">
+<section id="gate" class="panel adm-gate"><h2>Checking your account…</h2><p class="muted" id="gateMsg"></p></section>
+<div id="adminApp" class="hidden">
+<div class="page-heading"><p class="eyebrow">SCHEME LIBRARY</p><h1>Add schemes of work</h1><p>Upload a .zip of Word schemes (or single .docx files). They are read in your browser, you check the details, and they join the built-in library for every teacher.</p></div>
+
+<section class="panel adm-card">
+<h3>1. Choose files</h3>
+<label class="drop" id="drop" for="fileIn"><span class="drop-ic">⇪</span><b>Drop a .zip or .docx files here</b><small>or tap to choose · zips can hold many schemes · only Word (.docx) schemes can be read</small></label>
+<input id="fileIn" type="file" accept=".zip,.docx" multiple class="hidden">
+<p class="message" id="readMsg"></p>
+</section>
+
+<section class="panel adm-card hidden" id="reviewCard">
+<h3>2. Check the details</h3>
+<p class="muted" id="reviewSum"></p>
+<div class="adm-scroll"><table class="adm-t" id="reviewT"></table></div>
+<div class="adm-skip hidden" id="skipBox"></div>
+<div class="actions"><span class="message" id="addMsg"></span><button type="button" class="secondary" id="clearBtn">Clear</button><button type="button" class="primary" id="addBtn">Add selected to the library</button></div>
+</section>
+
+<section class="panel adm-card">
+<div class="adm-head"><div><h3>Schemes you have added</h3><p class="muted" id="listSum">Loading…</p></div><button type="button" class="secondary" id="reloadBtn">Refresh</button></div>
+<div class="adm-scroll"><table class="adm-t" id="listT"></table></div>
+</section>
+
+<section class="panel adm-card">
+<h3>Make them part of the built-in files</h3>
+<p class="muted">The app's built-in files are fixed when it is deployed, so schemes added here are stored securely and shown alongside them straight away. To bake them in permanently, download the merged library, replace <code>public/library/</code> in your project with it, and deploy. Then delete the added schemes above so nothing appears twice.</p>
+<div class="actions"><span class="message" id="exMsg"></span><button type="button" class="secondary" id="exBtn">⬇ Download merged library (.zip)</button></div>
+</section>
+</div>
+</main>
+<div id="toast" class="toast"></div>
+<script src="/docx.js"></script><script src="/scheme.js"></script><script src="/admin.js"></script>
+</body></html>

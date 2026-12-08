@@ -2,7 +2,7 @@ const json = (data, status=200) => new Response(JSON.stringify(data), {status, h
 const uid = () => crypto.randomUUID();
 const enc = new TextEncoder();
 async function digest(value){const b=await crypto.subtle.digest('SHA-256',enc.encode(value));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
-async function passwordHash(password,salt){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:100000,hash:'SHA-256'},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+async function passwordHash(password,salt){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:210000,hash:'SHA-256'},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 function cookieToken(req){return (req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('pg_tp_session='))?.slice(14)||'';}
 function cookie(value,maxAge){return `pg_tp_session=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;}
 async function auth(req,env){const token=cookieToken(req);if(!token)return null;const hash=await digest(token);const row=await env.DB.prepare('SELECT users.id,users.email,users.plan FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=? AND sessions.expires_at>?').bind(hash,Date.now()).first();return row||null;}
@@ -76,6 +76,7 @@ async function api(req,env){const url=new URL(req.url), path=url.pathname, metho
   return json({teacher:pr,class_name:sh.class_name,subject:sh.subject,track:tr,lessons});
  }
  const user=await auth(req,env);if(path==='/api/auth/me')return json({user});if(!user)return json({error:'Please sign in to continue.'},401);
+ { const lb=await libraryRoutes(req,env,user,path,method);if(lb)return lb; }
  { const ex=await extra(req,env,user,url,path,method);if(ex)return ex; }
  if(path==='/api/ai/generate'&&method==='POST'){
   if(!env.GEMINI_API_KEY)return json({error:'AI generation is not configured yet. Add GEMINI_API_KEY as a Worker secret.'},503);
@@ -305,5 +306,43 @@ Rules: stay strictly within this lesson's outcomes and the grade level; use Keny
  const shm=path.match(/^\/api\/shares\/([\w-]+)$/);
  if(shm&&method==='DELETE'){await env.DB.prepare('DELETE FROM shares WHERE token=? AND user_id=?').bind(shm[1],user.id).run();return json({ok:true})}
  return null;
+}
+
+// ---- shared library: schemes added by the administrator (stored in R2, merged with the built-in files in the browser)
+const LIB_INDEX='library-extra/index.json',libKey=id=>'library-extra/s/'+id+'.json';
+const isAdmin=(env,user)=>String(env.ADMIN_EMAILS||'').toLowerCase().split(/[\s,;]+/).filter(Boolean).includes(String(user.email||'').toLowerCase());
+async function readLibIndex(env){try{const o=await env.FILES.get(LIB_INDEX);return o?await o.json():[]}catch{return[]}}
+const writeLibIndex=(env,idx)=>env.FILES.put(LIB_INDEX,JSON.stringify(idx),{httpMetadata:{contentType:'application/json'}});
+const clip=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim().slice(0,n);
+const GRADE_OK=/^(PP[12]|Grade ([1-9]|1[0-2]))$/;
+function cleanRows(rows){return (Array.isArray(rows)?rows:[]).slice(0,500).map(r=>({week:Math.max(1,Math.min(60,parseInt(r.week)||1)),lesson:Math.max(1,Math.min(30,parseInt(r.lesson)||1)),strand:clip(r.strand,400),sub_strand:clip(r.sub_strand,600),slo:clip(r.slo,4000),kiq:clip(r.kiq,2000),exp:clip(r.exp,4000),res:clip(r.res,2000),ass:clip(r.ass,1500)})).filter(r=>r.slo||r.exp)}
+async function libraryRoutes(req,env,user,path,method){
+ if(path==='/api/library/extra'&&method==='GET')return json(await readLibIndex(env));
+ let m=path.match(/^\/api\/library\/extra\/(x[\w-]+)$/);
+ if(m&&method==='GET'){const o=await env.FILES.get(libKey(m[1]));if(!o)return json({error:'Scheme not found.'},404);return json(await o.json())}
+ if(!path.startsWith('/api/admin/'))return null;
+ if(path==='/api/admin/me')return json({admin:isAdmin(env,user),email:user.email});
+ if(!isAdmin(env,user))return json({error:'This account is not an administrator. Add its email to ADMIN_EMAILS in wrangler.toml and redeploy.'},403);
+ if(path==='/api/admin/library'&&method==='POST'){
+  if(Number(req.headers.get('content-length')||0)>12*1024*1024)return json({error:'That upload is too large. Add fewer schemes at a time.'},413);
+  const b=await body(req);const list=Array.isArray(b&&b.entries)?b.entries.slice(0,40):[];if(!list.length)return json({error:'Nothing to add.'},400);
+  const idx=await readLibIndex(env),added=[],rejected=[];
+  for(const e of list){
+   const grade=clip(e.grade,20),subject=clip(e.subject,80),term=clip(e.term,10),label=clip(e.label,60),rows=cleanRows(e.rows);
+   if(!GRADE_OK.test(grade)||!subject||!/^Term [123]$/.test(term)||rows.length<1){rejected.push(clip(e.name||subject||'entry',80));continue}
+   const id='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+   await env.FILES.put(libKey(id),JSON.stringify(rows),{httpMetadata:{contentType:'application/json'}});
+   const entry={id,grade,subject,term,label,n:rows.length,x:1,added:new Date().toISOString().slice(0,10)};idx.push(entry);added.push(entry);
+  }
+  if(added.length)await writeLibIndex(env,idx);
+  return json({added,rejected,total:idx.length});
+ }
+ m=path.match(/^\/api\/admin\/library\/(x[\w-]+)$/);
+ if(m&&method==='DELETE'){const idx=await readLibIndex(env);const next=idx.filter(e=>e.id!==m[1]);if(next.length===idx.length)return json({error:'Scheme not found.'},404);await env.FILES.delete(libKey(m[1]));await writeLibIndex(env,next);return json({ok:true})}
+ if(m&&method==='PATCH'){const b=await body(req)||{};const idx=await readLibIndex(env);const e=idx.find(x=>x.id===m[1]);if(!e)return json({error:'Scheme not found.'},404);
+  const grade=clip(b.grade??e.grade,20),subject=clip(b.subject??e.subject,80),term=clip(b.term??e.term,10),label=clip(b.label??e.label,60);
+  if(!GRADE_OK.test(grade)||!subject||!/^Term [123]$/.test(term))return json({error:'Check the grade, learning area and term.'},400);
+  Object.assign(e,{grade,subject,term,label});await writeLibIndex(env,idx);return json({ok:true,entry:e})}
+ return json({error:'Not found.'},404);
 }
 export default {async fetch(req,env){const url=new URL(req.url);if(url.pathname.startsWith('/api/')){try{return await api(req,env)}catch(e){console.error(e);return json({error:'Something went wrong. Please try again.'},500)}}if(url.pathname.startsWith('/s/'))return env.ASSETS.fetch(new Request(new URL('/share.html',url),req));return env.ASSETS.fetch(req)}};

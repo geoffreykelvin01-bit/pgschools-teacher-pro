@@ -2,9 +2,9 @@
 const R=PGR,S=PGS,esc=R.esc,P=()=>(typeof profile==='object'&&profile)||{};
 let libIdx=null,loaded=null;const rowsCache={};
 const key=(c,s)=>String(c).trim().toLowerCase()+'|'+String(s).trim().toLowerCase();
-async function loadIndex(){if(!libIdx){try{const r=await fetch('/library/index.json');libIdx=r.ok?await r.json():[]}catch{libIdx=[]}}return libIdx}
+async function loadIndex(){if(!libIdx){let base=[],extra=[];try{const r=await fetch('/library/index.json');base=r.ok?await r.json():[]}catch{}try{const r=await fetch('/api/library/extra');extra=r.ok?await r.json():[]}catch{}libIdx=base.concat(Array.isArray(extra)?extra:[])}return libIdx}
 const gradeCache={};
-async function libRows(id){const e=(libIdx||[]).find(x=>x.id===id);if(!e)throw new Error('Scheme not found.');if(!gradeCache[e.f]){const r=await fetch('/library/'+e.f+'.json');if(!r.ok)throw new Error('Could not load this scheme.');gradeCache[e.f]=await r.json()}return gradeCache[e.f][id]}
+async function libRows(id){const e=(libIdx||[]).find(x=>x.id===id);if(!e)throw new Error('Scheme not found.');if(e.x){if(!gradeCache[id]){const r=await fetch('/api/library/extra/'+encodeURIComponent(id));if(!r.ok)throw new Error('Could not load this scheme.');gradeCache[id]=await r.json()}return gradeCache[id]}if(!gradeCache[e.f]){const r=await fetch('/library/'+e.f+'.json');if(!r.ok)throw new Error('Could not load this scheme.');gradeCache[e.f]=await r.json()}return gradeCache[e.f][id]}
 async function getRows(c,s,force){const k=key(c,s);if(!force&&rowsCache[k])return rowsCache[k];try{rowsCache[k]=(await api('/quick/scheme?class_name='+encodeURIComponent(c)+'&subject='+encodeURIComponent(s))).rows||[]}catch{rowsCache[k]=[]}return rowsCache[k]}
 function weekdaysFor(c,s,st){const set=new Set();for(const d of (st.timetable||[]))if((d.items||[]).some(i=>key(i.class_name,i.subject)===key(c,s)))set.add(d.day);return [...set]}
 const ctxFor=(c,s,tr,st,over={})=>({subject:s,language:(tr&&tr.language)||'',calendar:st.calendar||{},term_start:over.term_start||(tr&&tr.term_start)||(st.calendar||{}).term_start||'',weekdays:weekdaysFor(c,s,st)});
