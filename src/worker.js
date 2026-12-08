@@ -2,7 +2,7 @@ const json = (data, status=200) => new Response(JSON.stringify(data), {status, h
 const uid = () => crypto.randomUUID();
 const enc = new TextEncoder();
 async function digest(value){const b=await crypto.subtle.digest('SHA-256',enc.encode(value));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
-async function passwordHash(password,salt){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:100000,hash:'SHA-256'},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+async function passwordHash(password,salt){const key=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:210000,hash:'SHA-256'},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 function cookieToken(req){return (req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('pg_tp_session='))?.slice(14)||'';}
 function cookie(value,maxAge){return `pg_tp_session=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;}
 async function auth(req,env){const token=cookieToken(req);if(!token)return null;const hash=await digest(token);const row=await env.DB.prepare('SELECT users.id,users.email,users.plan FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token_hash=? AND sessions.expires_at>?').bind(hash,Date.now()).first();return row||null;}
@@ -119,7 +119,7 @@ async function api(req,env){const url=new URL(req.url), path=url.pathname, metho
   return json({ok:true,title:String(generated.title||typeNames[b.type]),fields:safeFields,remainingToday:user.plan==='free'?Math.max(0,dailyLimit(env)-((await env.DB.prepare("SELECT COUNT(*) AS n FROM ai_usage WHERE user_id=? AND usage_date=DATE('now')").bind(user.id).first())?.n||0)):null});
  }
 
- if(path==='/api/quick/tracks'&&method==='GET'){const rows=await env.DB.prepare('SELECT id,class_name,subject,term,term_start,learners,duration,scheme_text,notes,language,updated_at FROM lesson_tracks WHERE user_id=? ORDER BY updated_at DESC LIMIT 30').bind(user.id).all();return json({tracks:rows.results||[]})}
+ if(path==='/api/quick/tracks'&&method==='GET'){const rows=await env.DB.prepare('SELECT id,class_name,subject,term,term_start,learners,duration,scheme_text,notes,language,scheme_label,(LENGTH(scheme_rows)>2) AS has_rows,updated_at FROM lesson_tracks WHERE user_id=? ORDER BY updated_at DESC LIMIT 30').bind(user.id).all();return json({tracks:rows.results||[]})}
  if(path==='/api/quick/lessons'&&method==='GET'){
   const tr=await env.DB.prepare('SELECT id FROM lesson_tracks WHERE user_id=? AND lower(class_name)=lower(?) AND lower(subject)=lower(?)').bind(user.id,url.searchParams.get('class_name')||'',url.searchParams.get('subject')||'').first();
   if(!tr)return json({lessons:[]});
@@ -168,7 +168,6 @@ async function api(req,env){const url=new URL(req.url), path=url.pathname, metho
   const dateLabel=new Date(date+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
   const dur=m.duration,intro=Math.round(dur*0.2),concl=Math.round(dur*0.25),dev=dur-intro-concl;
   const prompt=`You are a Kenyan CBC lesson-planning assistant. Write ONE lesson plan in the KICD/CBC lesson-plan format. Return JSON only.
-TEACHER: ${profile.full_name||'-'}; SCHOOL: ${profile.school_name||'-'}.
 CLASS: ${className}. LEARNING AREA: ${subject}. CURRICULUM: ${profile.curriculum||'CBC (Kenya)'}. TERM: ${m.term||'-'}.
 LESSON DATE: ${dateLabel}. This is lesson ${lessonNo} for this class and subject${weekNo?` (Week ${weekNo} of the term)`:''}. LENGTH: ${dur} minutes (introduction ${intro}, development ${dev}, conclusion ${concl}). LEARNERS: ${m.learners||'not stated'}.
 TEACHER'S REQUEST: ${request||'None. Continue with the NEXT lesson in the scheme of work after the most recent lesson below.'}
@@ -223,6 +222,46 @@ async function extra(req,env,user,url,path,method){
   const tt=(Array.isArray(b.timetable)?b.timetable:[]).slice(0,5).map(x=>({day:Math.min(5,Math.max(1,parseInt(x.day)||1)),items:(Array.isArray(x.items)?x.items:[]).slice(0,12).map(i=>({class_name:String(i.class_name||'').trim().slice(0,60),subject:String(i.subject||'').trim().slice(0,80)})).filter(i=>i.class_name&&i.subject)}));
   await env.DB.prepare('INSERT INTO teacher_settings(user_id,calendar_json,timetable_json,curriculum_notes,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET calendar_json=excluded.calendar_json,timetable_json=excluded.timetable_json,curriculum_notes=excluded.curriculum_notes,updated_at=CURRENT_TIMESTAMP').bind(user.id,JSON.stringify(cal),JSON.stringify(tt),String(b.curriculum_notes||'').slice(0,1500)).run();
   return json({ok:true,calendar:cal,timetable:tt});
+ }
+
+ // ---- scheme rows and rule-based bulk lessons (no AI)
+ if(path==='/api/quick/scheme'&&method==='GET'){const tr=await env.DB.prepare('SELECT scheme_rows,scheme_label FROM lesson_tracks WHERE user_id=? AND lower(class_name)=lower(?) AND lower(subject)=lower(?)').bind(user.id,url.searchParams.get('class_name')||'',url.searchParams.get('subject')||'').first();return json({rows:parseJ(tr?.scheme_rows,[]),label:tr?.scheme_label||''})}
+ const upTrack=async(className,subject,s)=>{
+  let track=await env.DB.prepare('SELECT * FROM lesson_tracks WHERE user_id=? AND lower(class_name)=lower(?) AND lower(subject)=lower(?)').bind(user.id,className,subject).first();
+  const m={term:s.term!==undefined?String(s.term).slice(0,30):(track?.term||''),term_start:s.term_start!==undefined?(/^\d{4}-\d{2}-\d{2}$/.test(String(s.term_start))?String(s.term_start):''):(track?.term_start||''),learners:s.learners!==undefined?Math.min(300,Math.max(0,parseInt(s.learners)||0)):(track?.learners||0),duration:s.duration!==undefined?Math.min(180,Math.max(15,parseInt(s.duration)||40)):(track?.duration||40),language:s.language!==undefined?(['en','sw'].includes(s.language)?s.language:''):(track?.language||''),scheme_text:s.scheme_text!==undefined?String(s.scheme_text).slice(0,60000):(track?.scheme_text||''),scheme_rows:s.scheme_rows!==undefined?String(s.scheme_rows).slice(0,400000):(track?.scheme_rows||''),scheme_label:s.scheme_label!==undefined?String(s.scheme_label).slice(0,120):(track?.scheme_label||'')};
+  if(!track){const id=uid();await env.DB.prepare('INSERT INTO lesson_tracks(id,user_id,class_name,subject,term,term_start,learners,duration,language,scheme_text,scheme_rows,scheme_label) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,user.id,className,subject,m.term,m.term_start,m.learners,m.duration,m.language,m.scheme_text,m.scheme_rows,m.scheme_label).run();track={id}}
+  else await env.DB.prepare('UPDATE lesson_tracks SET term=?,term_start=?,learners=?,duration=?,language=?,scheme_text=?,scheme_rows=?,scheme_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(m.term,m.term_start,m.learners,m.duration,m.language,m.scheme_text,m.scheme_rows,m.scheme_label,track.id).run();
+  return track;
+ };
+ if(path==='/api/quick/scheme'&&method==='PUT'){
+  const b=await body(req)||{},c=String(b.class_name||'').trim().slice(0,60),sj=String(b.subject||'').trim().slice(0,80);if(!c||!sj)return json({error:'Enter the class and subject.'},400);
+  const rows=(Array.isArray(b.rows)?b.rows:[]).slice(0,300).map(r=>({week:Math.min(60,parseInt(r.week)||1),lesson:Math.min(60,parseInt(r.lesson)||1),strand:String(r.strand||'').slice(0,300),sub_strand:String(r.sub_strand||'').slice(0,400),slo:String(r.slo||'').slice(0,2500),kiq:String(r.kiq||'').slice(0,1200),exp:String(r.exp||'').slice(0,3000),res:String(r.res||'').slice(0,1500),ass:String(r.ass||'').slice(0,800)}));
+  if(!rows.length)return json({error:'No lessons were found in this scheme.'},400);
+  await upTrack(c,sj,{...(b.settings||{}),scheme_rows:JSON.stringify(rows),scheme_label:String(b.label||''),scheme_text:String(b.scheme_text||'')});
+  return json({ok:true,count:rows.length});
+ }
+ if(path==='/api/quick/bulk'&&method==='POST'){
+  const b=await body(req)||{},c=String(b.class_name||'').trim().slice(0,60),sj=String(b.subject||'').trim().slice(0,80);if(!c||!sj)return json({error:'Enter the class and subject.'},400);
+  const items=(Array.isArray(b.items)?b.items:[]).slice(0,40);if(!items.length)return json({error:'Nothing to save.'},400);
+  const track=await upTrack(c,sj,b.settings||{});
+  const stmts=[];
+  for(const it of items){
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(String(it.date||'')))continue;
+   const content={};for(const k of QL_FIELDS)content[k]=String(it.content?.[k]??'').slice(0,5000);
+   stmts.push(env.DB.prepare("INSERT INTO quick_lessons(id,user_id,track_id,lesson_no,lesson_date,week_no,request,content_json) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(track_id,lesson_date) DO UPDATE SET lesson_no=excluded.lesson_no,week_no=excluded.week_no,content_json=json_patch(excluded.content_json,json_object('remark',json_extract(quick_lessons.content_json,'$.remark'),'reflection',json(json_extract(quick_lessons.content_json,'$.reflection')))),updated_at=CURRENT_TIMESTAMP").bind(uid(),user.id,track.id,Math.min(999,parseInt(it.lesson_no)||1),String(it.date),Math.min(60,parseInt(it.week_no)||0),'',JSON.stringify(content)));
+  }
+  if(!stmts.length)return json({error:'No valid dates were given.'},400);
+  await env.DB.batch(stmts);
+  const dates=items.map(i=>String(i.date)).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));
+  const got=await env.DB.prepare('SELECT id,lesson_date FROM quick_lessons WHERE track_id=? AND lesson_date>=? AND lesson_date<=?').bind(track.id,dates.slice().sort()[0],dates.slice().sort().at(-1)).all();
+  return json({ok:true,saved:stmts.length,lessons:(got.results||[]).filter(r=>dates.includes(r.lesson_date)).map(r=>({id:r.id,date:r.lesson_date}))});
+ }
+
+ if(path==='/api/quick/all'&&method==='GET'){
+  const tr=await env.DB.prepare('SELECT id,class_name,subject,term,learners,duration,language FROM lesson_tracks WHERE user_id=? AND lower(class_name)=lower(?) AND lower(subject)=lower(?)').bind(user.id,url.searchParams.get('class_name')||'',url.searchParams.get('subject')||'').first();
+  if(!tr)return json({track:null,lessons:[]});
+  const rows=await env.DB.prepare('SELECT id,lesson_no,lesson_date,week_no,content_json FROM quick_lessons WHERE track_id=? ORDER BY lesson_date ASC LIMIT 200').bind(tr.id).all();
+  return json({track:tr,lessons:(rows.results||[]).map(r=>{const c=parseJ(r.content_json,{});delete c.extras;return {id:r.id,lesson_no:r.lesson_no,date:r.lesson_date,week_no:r.week_no,class_name:tr.class_name,subject:tr.subject,duration:tr.duration||40,learners:tr.learners||0,term:tr.term||'',language:tr.language||(/kiswahili/i.test(tr.subject)?'sw':'en'),content:c}})});
  }
  // ---- lessons for a date range (Today page)
  if(path==='/api/quick/day'&&method==='GET'){

@@ -15,8 +15,8 @@ const head=(p)=>[(p.school_name||'SCHOOL NAME').toUpperCase()];
 
 function lessonModel(l,p={}){
  const c=l.content||{},L=LAB[l.language==='sw'?'sw':'en'],dur=l.duration||40,intro=Math.round(dur*.2),concl=Math.round(dur*.25),dev=dur-intro-concl,r=c.reflection||{};
- const kv=(k,v,bul)=>[H(k),{t:v||'',bul}];
- const t1={cols:[28,72],rows:[[S(L.info)],kv(L.date,longDate(l.date)),kv(L.strand,c.strand),kv(L.sub,c.sub_strand),kv(L.dur,dur+' '+L.min),[S(L.slo)],kv(L.sloq,c.slos,1),[S(L.exp)],kv(L.expq,c.learning_experiences,1),[S(L.kiq)],kv(L.kiqq,c.key_inquiry_questions,1),kv(L.comp,c.core_competencies,1),kv(L.val,c.values,1),[S(L.res)],kv(L.resl,c.resources),kv(L.ass,c.assessment_methods)]};
+ const kv=(k,v,bul)=>[H(k),{t:v||'',bul}],kx=(k,v,bul)=>v?kv(k,v,bul):null;
+ const t1={cols:[28,72],rows:[[S(L.info)],kv(L.date,longDate(l.date)),kv(L.strand,c.strand),kv(L.sub,c.sub_strand),kv(L.dur,dur+' '+L.min),[S(L.slo)],kv(L.sloq,c.slos,1),[S(L.exp)],kv(L.expq,c.learning_experiences,1),[S(L.kiq)],kv(L.kiqq,c.key_inquiry_questions,1),kx(L.comp,c.core_competencies,1),kx(L.val,c.values,1),[S(L.res)],kv(L.resl,c.resources),kv(L.ass,c.assessment_methods)].filter(Boolean)};
  const st=(name,mins)=>({t:name+'\n'+mins+' mins',b:true});
  const t2={cols:[16,42,42],rows:[[S(L.proc,3)],[H(L.stage),H(L.ta),H(L.la)],[st(L.intro,intro),{t:c.intro_teacher,bul:1},{t:c.intro_learner,bul:1}],[st(L.dev,dev),{t:c.dev_teacher,bul:1},{t:c.dev_learner,bul:1}],[st(L.concl,concl),{t:c.concl_teacher,bul:1},{t:c.concl_learner,bul:1}],[H(L.ext),{t:c.extended_activity,span:2}]]};
  const attained=r.attained===''||r.attained==null?'______':r.attained;
@@ -73,22 +73,25 @@ function weekDays(s){const d=parse(s),w=d.getDay()||7;d.setDate(d.getDate()-(w-1
 async function loadSettings(force){if(!PGR.settings||force){try{PGR.settings=await api('/settings')}catch{PGR.settings={calendar:{},timetable:[],curriculum_notes:''}}}return PGR.settings}
 let curModel=null;
 function showModal(m,autoPrint){
- curModel=m;document.querySelector('#previewContent').innerHTML=toHtml(m);
+ curModel=m;document.querySelector('#previewContent').innerHTML=Array.isArray(m)?m.map(toHtml).join(''):toHtml(m);
  const act=document.querySelector('#previewModal .modal-actions');
  let b=document.querySelector('#wordBtn');if(!b){b=document.createElement('button');b.id='wordBtn';b.className='secondary';b.textContent='⬇ Download Word';act.prepend(b)}
- b.onclick=async()=>{try{download(await toDocx(curModel),curModel.file||'document')}catch(e){toast('Could not create the Word file')}};
+ b.onclick=async()=>{try{download(await toDocx(curModel),(Array.isArray(curModel)?curModel[0].bundle:curModel.file)||'document')}catch(e){toast('Could not create the Word file')}};
  document.querySelector('#previewModal').classList.remove('hidden');
  if(autoPrint)setTimeout(()=>window.print(),300);
 }
 async function inflate(u8){const ds=new DecompressionStream('deflate-raw');const w=ds.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
-async function docxToText(file){
- const buf=new Uint8Array(await file.arrayBuffer()),dv=new DataView(buf.buffer);
+async function docxXml(file){
+ const buf=file instanceof Uint8Array?file:new Uint8Array(await file.arrayBuffer()),dv=new DataView(buf.buffer,buf.byteOffset,buf.byteLength);
  let e=buf.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('This is not a .docx file. In Word, choose Save As and pick Word Document (.docx).');
  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true),found=null;
  for(let i=0;i<n;i++){const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);const name=new TextDecoder().decode(buf.subarray(p+46,p+46+nl));if(name==='word/document.xml'){found={method,csize,off}}p+=46+nl+el+cl}
  if(!found)throw new Error('Could not read this document.');
  const lnl=dv.getUint16(found.off+26,true),lel=dv.getUint16(found.off+28,true),start=found.off+30+lnl+lel,raw=buf.subarray(start,start+found.csize);
- const xml=new TextDecoder().decode(found.method===0?raw:await inflate(raw));
+ return new TextDecoder().decode(found.method===0?raw:await inflate(raw));
+}
+async function docxToText(file){
+ const xml=await docxXml(file);
  const doc=new DOMParser().parseFromString(xml,'application/xml'),W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
  const ptext=el=>[...el.getElementsByTagNameNS(W,'p')].map(q=>[...q.getElementsByTagNameNS(W,'t')].map(t=>t.textContent).join('')).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join('; ');
  const out=[];let last='';
@@ -109,5 +112,5 @@ function addPage(key,title,navLabel,html,onShow,beforeKey){
  if(!wrapped){wrapped=true;const _go=root.go;root.go=function(page){const pg=pages[page];if(!pg)return _go(page);document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));pg.sec.classList.remove('hidden');document.querySelectorAll('.nav[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));document.querySelector('#pageTitle').textContent=pg.title;document.querySelector('.sidebar').classList.remove('open');window.scrollTo(0,0);pg.onShow&&pg.onShow()}}
  return sec;
 }
-root.PGR={loadSettings,showModal,docxToText,esc,pad,fmt,parse,longDate,lessonModel,recordModel,extraModel,assessModel,level,bands,toHtml,toDocx,download,isTeaching,nextTeaching,weekDays,addPage,settings:null,LAB};
+root.PGR={toHtmlAll:ms=>ms.map(toHtml).join(''),loadSettings,showModal,docxToText,docxXml,esc,pad,fmt,parse,longDate,lessonModel,recordModel,extraModel,assessModel,level,bands,toHtml,toDocx,download,isTeaching,nextTeaching,weekDays,addPage,settings:null,LAB};
 })();

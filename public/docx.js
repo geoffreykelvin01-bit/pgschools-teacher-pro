@@ -23,7 +23,7 @@ function cellXml(c,w,sz){
  const body=(lines.length?lines:['']).map(l=>para(c.bul&&lines.length>1?'• '+l.replace(/^[•\-*]\s*/,''):l,{b:c.b,sz})).join('');
  return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${c.span>1?`<w:gridSpan w:val="${c.span}"/>`:''}${c.fill?`<w:shd w:val="clear" w:color="auto" w:fill="${c.fill}"/>`:''}</w:tcPr>${body}</w:tc>`;
 }
-function build(model){
+function bodyOf(model){
  const total=model.landscape?15000:10100,sz=model.compact?16:19;
  let b='';
  for(const h of model.header||[])b+=para(h,{center:true,b:h===model.header[0],sz:h===model.header[0]?28:21,color:h===model.header[0]?'0B2A5B':''});
@@ -36,6 +36,11 @@ function build(model){
   b+=`<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${w.map(x=>`<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>${para('',{after:80})}`;
  }
  if(model.note)b+=para(model.note,{sz:17,color:'5B6B82'});
+ return b;
+}
+function build(input){
+ const models=Array.isArray(input)?input:[input],model=models[0];
+ const b=models.map(bodyOf).join('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
  const pg=model.landscape?'<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>':'<w:pgSz w:w="11906" w:h="16838"/>';
  const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${b}<w:sectPr>${pg}<w:pgMar w:top="900" w:right="900" w:bottom="900" w:left="900" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>`;
  return zip([

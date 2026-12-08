@@ -21,7 +21,7 @@ async function loadToday(){
  box.innerHTML=`<h3 class="t-day">${esc(R.longDate(date))}</h3>`+(items.length?items.map((i,n)=>{const l=map[key(i.class_name,i.subject,date)];return `<div class="t-row"><div><b>${esc(i.class_name)} · ${esc(i.subject)}</b><small class="muted">${l?'Lesson '+l.lesson_no+(l.sub_strand?' · '+esc(l.sub_strand):''):'Not generated yet'}</small></div><button class="${l?'secondary':'primary'}" data-n="${n}" type="button">${l?'Open':'✦ Generate'}</button></div>`}).join(''):'<p class="muted">No lessons on your timetable for this day.</p>');
  box.querySelectorAll('button[data-n]').forEach(b=>b.onclick=async()=>{const i=items[+b.dataset.n],l=map[key(i.class_name,i.subject,date)];
   if(l)return PGQ.openById(l.id);
-  b.disabled=true;b.textContent='Preparing…';try{const r=await api('/quick/generate',{method:'POST',body:JSON.stringify({class_name:i.class_name,subject:i.subject,date,request:'',settings:{}})});await PGQ.openById(r.lesson.id)}catch(e){toast(e.message);b.disabled=false;b.textContent='✦ Generate'}});
+  b.disabled=true;b.textContent='Preparing…';try{let id=await PGT.ensureLesson(i.class_name,i.subject,date);if(!id){const r=await api('/quick/generate',{method:'POST',body:JSON.stringify({class_name:i.class_name,subject:i.subject,date,request:'',settings:{}})});id=r.lesson.id}await PGQ.openById(id)}catch(e){toast(e.message);b.disabled=false;b.textContent='✦ Generate'}});
 }
 $t('#tDate').onchange=loadToday;
 $t('#tPrev').onclick=()=>{const d=R.parse($t('#tDate').value);d.setDate(d.getDate()-1);$t('#tDate').value=R.fmt(d);loadToday()};
@@ -36,7 +36,7 @@ $t('#tWeek').onclick=async()=>{
  if(!total){msg.textContent='Every lesson this week already has a plan.';return}
  if(!confirm(`Generate ${total} lesson plan${total>1?'s':''} for this week? Each one is a separate request to Google's AI, and a free Google key may only allow about 20 a day. This can take several minutes.`))return;
  weekBusy=true;stopFlag=false;const btn=$t('#tWeek');btn.textContent='■ Stop';let done=0,failed='';
- const run=async list=>{for(const it of list){if(stopFlag||failed)return;try{await api('/quick/generate',{method:'POST',body:JSON.stringify({class_name:it.class_name,subject:it.subject,date:it.date,request:'',settings:{}})});done++;msg.textContent=`Generated ${done} of ${total}…`;loadToday()}catch(e){failed=e.message;return}}};
+ const run=async list=>{for(const it of list){if(stopFlag||failed)return;try{if(!(await PGT.ensureLesson(it.class_name,it.subject,it.date)))await api('/quick/generate',{method:'POST',body:JSON.stringify({class_name:it.class_name,subject:it.subject,date:it.date,request:'',settings:{}})});done++;msg.textContent=`Generated ${done} of ${total}…`;loadToday()}catch(e){failed=e.message;return}}};
  const queue=Object.values(groups);const workers=Array.from({length:Math.min(2,queue.length)},async()=>{while(queue.length&&!stopFlag&&!failed)await run(queue.shift())});
  await Promise.all(workers);weekBusy=false;btn.textContent='✦ Generate whole week';
  msg.textContent=failed?`Stopped after ${done} of ${total}: ${failed}`:`Done: ${done} of ${total} lesson plans ready.`;loadToday();

@@ -24,6 +24,7 @@ const sec=R.addPage('quick','Quick lesson','✦ <span>Quick lesson</span>',`
 <label class="wide">Scheme of work <small class="muted">Upload a Word file (.docx) or paste the rows. The app follows it lesson by lesson.</small><input id="qSchemeFile" type="file" accept=".docx"><textarea id="qScheme" rows="6" maxlength="60000" placeholder="Paste the rows of your scheme of work here (week, strand, sub-strand, outcomes, resources)"></textarea></label>
 <label class="wide">Notes <small class="muted">Textbook, format preferences</small><textarea id="qNotes" rows="2" maxlength="1000" placeholder="e.g. Use Smart Minds Grade 7 pages; include Task numbers"></textarea></label>
 </div></details>
+<label class="q-ai"><input type="checkbox" id="qUseAI"> Use AI for this lesson <small class="muted">(only when you typed a topic, or have no scheme loaded)</small></label>
 <div class="actions"><span class="message" id="qMsg"></span><button class="primary" id="qGo" type="submit">✦ Generate lesson plan</button></div>
 </form>
 <div id="qResult"></div></div>
@@ -48,7 +49,7 @@ async function loadTracks(prefill){
 }
 function findTrack(){const c=$q('#qClass').value.trim().toLowerCase(),s=$q('#qSubject').value.trim().toLowerCase();return tracks.find(t=>t.class_name.toLowerCase()===c&&t.subject.toLowerCase()===s)}
 function applyTrack(){const t=findTrack();if(!t)return;$q('#qLearners').value=t.learners||'';$q('#qDuration').value=t.duration||40;$q('#qTerm').value=t.term||'';$q('#qTermStart').value=t.term_start||'';$q('#qScheme').value=t.scheme_text||'';$q('#qNotes').value=t.notes||'';$q('#qLang').value=t.language||''}
-async function loadHistory(openLatest){
+async function loadHistory(openLatest,openDate){
  const c=$q('#qClass').value.trim(),s=$q('#qSubject').value.trim(),box=$q('#qHistory');
  if(!c||!s){box.innerHTML='<p class="muted">Enter a class and subject.</p>';return}
  try{
@@ -56,7 +57,8 @@ async function loadHistory(openLatest){
   const rows=d.lessons||[];
   box.innerHTML=rows.length?rows.map(l=>`<button type="button" class="q-hist" data-id="${esc(l.id)}"><b>Lesson ${l.lesson_no}</b><small>${esc(R.longDate(l.date))}</small><span>${esc(l.sub_strand||l.request||'')}</span></button>`).join(''):'<p class="muted">No lessons yet for this class.</p>';
   box.querySelectorAll('.q-hist').forEach(b=>b.onclick=()=>openLesson(b.dataset.id));
-  if(openLatest&&rows[0]&&!current)openLesson(rows[0].id);
+  if(openDate){const hit=rows.find(r=>r.date===openDate);if(hit)openLesson(hit.id)}
+  else if(openLatest&&rows[0]&&!current)openLesson(rows[0].id);
  }catch{box.innerHTML='<p class="muted">Could not load history.</p>'}
 }
 async function openLesson(id){try{const d=await api('/quick/lessons/'+id);current=d.lesson;showLesson();sec.querySelector('#qResult').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){toast(e.message)}}
@@ -88,6 +90,7 @@ async function extra(kind,btn){
  if(!c.extras[kind]){const old=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';try{const r=await api('/quick/extras',{method:'POST',body:JSON.stringify({lesson_id:l.id,kind})});c.extras[kind]=r.extra}catch(e){toast(e.message);btn.disabled=false;btn.textContent=old;return}}
  R.showModal(R.extraModel(l,kind,c.extras[kind],P()));showLesson();
 }
+async function rulesFor(class_name,subject,date){const id=await PGT.ensureLesson(class_name,subject,date);if(!id)return false;const d=await api('/quick/lessons/'+id);current=d.lesson;showLesson();return true}
 async function generate(){
  if(busy)return;
  const class_name=$q('#qClass').value.trim(),subject=$q('#qSubject').value.trim(),date=$q('#qDate').value,request=$q('#qRequest').value.trim();
@@ -96,6 +99,8 @@ async function generate(){
  busy=true;go1.disabled=true;go1.textContent='Preparing lesson…';msg.textContent='Usually 10 to 25 seconds.';
  const t0=Date.now();
  try{
+  const trk=findTrack();
+  if(trk&&trk.has_rows&&!request&&!$q('#qUseAI').checked){await rulesFor(class_name,subject,date);msg.textContent=`Ready in ${Math.round((Date.now()-t0)/1000)}s (from your scheme, no AI used).`;await loadTracks(false);loadHistory();sec.querySelector('#qResult').scrollIntoView({behavior:'smooth',block:'start'});return}
   const r=await api('/quick/generate',{method:'POST',body:JSON.stringify({class_name,subject,date,request,settings:{learners:$q('#qLearners').value,duration:$q('#qDuration').value,term:$q('#qTerm').value,term_start:$q('#qTermStart').value,scheme_text:$q('#qScheme').value,notes:$q('#qNotes').value,language:$q('#qLang').value}})});
   current=r.lesson;showLesson();
   msg.textContent=`Ready in ${Math.round((Date.now()-t0)/1000)}s.`+(r.remainingToday===null?'':` ${r.remainingToday} generations left today.`);
@@ -109,7 +114,7 @@ $q('#qRecSide').onclick=()=>{const c=$q('#qClass').value.trim(),s=$q('#qSubject'
 $q('#qShare').onclick=async()=>{const c=$q('#qClass').value.trim(),s=$q('#qSubject').value.trim();if(!c||!s){toast('Enter a class and subject first');return}
  try{const r=await api('/shares',{method:'POST',body:JSON.stringify({class_name:c,subject:s})});const link=location.origin+r.path;try{await navigator.clipboard.writeText(link);toast('Link copied. Anyone with it can view (not edit) this class.')}catch{prompt('Copy this read-only link:',link)}}catch(e){toast(e.message)}};
 async function openRecord(cls,sub){try{const d=await api('/quick/record?class_name='+encodeURIComponent(cls)+'&subject='+encodeURIComponent(sub));R.showModal(R.recordModel(d,cls,sub,P()))}catch(e){toast(e.message)}}
-window.PGQ={openRecord,async openById(id){go('quick');await openLesson(id)},prefill(cls,sub,date){go('quick');$q('#qClass').value=cls;$q('#qSubject').value=sub;if(date)$q('#qDate').value=date;applyTrack();loadHistory()}};
+window.PGQ={openRecord,async openById(id){go('quick');await openLesson(id)},async prefill(cls,sub,date){go('quick');await loadTracks(false);$q('#qClass').value=cls;$q('#qSubject').value=sub;if(date)$q('#qDate').value=date;applyTrack();current=null;await loadHistory(false,date)}};
 // clear cached private data on sign out
 document.querySelector('#logoutBtn').addEventListener('click',()=>{if(window.caches)caches.delete('pg-teacher-pro-api')});
 })();

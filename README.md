@@ -56,3 +56,10 @@ Every generated lesson feeds a term **Daily Records of Work** table (No., Day, D
 Apply `migrations/0006_teacher_tools.sql` and add `"/s/*"` to `run_worker_first` in `wrangler.toml`.
 New: Today page (timetable, generate the whole week), Term & timetable (calendar, holidays, curriculum notes), scheme upload (.docx), worksheet / quick quiz / learner notes with marking schemes, teacher reflection that adjusts the next lesson, Word (.docx) export for every document, assessments with KJSEA performance levels, read-only share link for the HOD, Kiswahili lesson plans, offline viewing of saved plans, sign-in and sign-up rate limits, draft privacy and terms pages.
 Not included: email verification, password reset (need an email service) and M-Pesa payments (need Safaricom Daraja credentials).
+
+## Version 0.8.0: schemes drive everything (no AI needed)
+Apply `migrations/0007_scheme_rows.sql` (two ALTER statements).
+- `public/scheme.js` reads a scheme-of-work .docx (Week, Lesson, Strand, Sub-strand, Outcomes, Inquiry questions, Experiences, Resources, Assessment; English or Kiswahili headers; tables split over several pages) into rows, and builds a lesson plan from each row with fixed templates. Dates come from the term opening date, calendar, holidays and the class timetable.
+- `public/library/` holds 188 schemes (PP1 to Grade 9, Terms 1 and 2, parsed from the supplied Word files). `index.json` lists them; one JSON file per grade holds the rows.
+- Term plan page: pick a library scheme or upload one, then create every lesson plan and record of work at once. Quick lesson and Today use the scheme (no AI) unless a custom topic is typed. AI is only for custom topics, worksheets/quizzes/notes.
+- The AI prompt no longer includes the teacher's name or school.

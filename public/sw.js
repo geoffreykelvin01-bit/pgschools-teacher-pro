@@ -1,5 +1,5 @@
-const CACHE='pg-teacher-pro-v3',API='pg-teacher-pro-api';
-const CORE=['/','/styles.css','/app.js','/docx.js','/render.js','/quick.js','/more.js','/manifest.webmanifest','/assets/teacher-pro-logo.png'];
+const CACHE='pg-teacher-pro-v4',API='pg-teacher-pro-api';
+const CORE=['/','/styles.css','/app.js','/docx.js','/render.js','/scheme.js','/termplan.js','/quick.js','/more.js','/manifest.webmanifest','/assets/teacher-pro-logo.png'];
 const OFFLINE_API=/^\/api\/(quick\/(lessons|record|tracks|day)|settings|assessments|auth\/me|profile)/;
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k!==API).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
