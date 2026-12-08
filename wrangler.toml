@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 # Emails (comma separated) allowed to open the Administrator portal at /admin
 [vars]
-ADMIN_EMAILS = ""
+ADMIN_EMAILS = "geoffreykelvin01@gmail.com, gekelvin12@gmail.com"
 
 [assets]
 directory = "./public"
