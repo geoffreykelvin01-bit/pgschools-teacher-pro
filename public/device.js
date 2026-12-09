@@ -1,7 +1,7 @@
 /* History (tiny list kept online), "My phone & backup" page, and "Contact developer" page. */
 (()=>{
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KINDS={'lesson-plan':'Lesson plans',record:'Record of work',document:'Document'};
+const KINDS={'lesson-plan':'Lesson plans',record:'Record of work',scheme:'Scheme of work',document:'Document'};
 let list=[];
 const PGH={
  async log(e){const r=await api('/history',{method:'POST',body:JSON.stringify(e)});await PGH.load();return r},

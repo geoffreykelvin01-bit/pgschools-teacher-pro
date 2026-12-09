@@ -12,6 +12,7 @@ const LAB={
 const S=(t,span=2)=>({t,b:true,fill:'E3EDF8',span});
 const H=t=>({t,b:true,fill:'F1F5FA'});
 const head=(p)=>[(p.school_name||'SCHOOL NAME').toUpperCase()];
+const brand=p=>{const b=root.PGBrand&&root.PGBrand.forDoc?root.PGBrand.forDoc():{};return {...b,signName:(p&&p.full_name)||''}};
 
 function lessonModel(l,p={}){
  const c=l.content||{},L=LAB[l.language==='sw'?'sw':'en'],dur=l.duration||40,intro=Math.round(dur*.2),concl=Math.round(dur*.25),dev=dur-intro-concl,r=c.reflection||{};
@@ -20,15 +21,15 @@ function lessonModel(l,p={}){
  const st=(name,mins)=>({t:name+'\n'+mins+' mins',b:true});
  const t2={cols:[16,42,42],rows:[[S(L.proc,3)],[H(L.stage),H(L.ta),H(L.la)],[st(L.intro,intro),{t:c.intro_teacher,bul:1},{t:c.intro_learner,bul:1}],[st(L.dev,dev),{t:c.dev_teacher,bul:1},{t:c.dev_learner,bul:1}],[st(L.concl,concl),{t:c.concl_teacher,bul:1},{t:c.concl_learner,bul:1}],[H(L.ext),{t:c.extended_activity,span:2}]]};
  const attained=r.attained===''||r.attained==null?'______':r.attained;
- const t3={cols:[50,50],rows:[[S(L.refl)],[{t:L.ach+(r.achieved||'Yes / No / Partially')},{t:L.attn+attained+(l.learners?' / '+l.learners:'')}],[{t:L.act+(r.action||''),span:2}],[{t:"Teacher's signature: ____________   Date: ________"},{t:"HOD's signature: ____________"}]]};
- return {title:`${L.title} ${l.lesson_no}${l.week_no?' | '+L.week+' '+l.week_no:''}`,header:[...head(p),`${l.class_name} | ${l.subject}${l.term?' | '+l.term:''}`,`${L.teacher}: ${p.full_name||'-'}${l.learners?' | '+L.learners+': '+l.learners:''}`],tables:[t1,t2,t3],file:`Lesson ${l.lesson_no} ${l.class_name} ${l.subject} ${l.date}`};
+ const t3={cols:[50,50],rows:[[S(L.refl)],[{t:L.ach+(r.achieved||'Yes / No / Partially')},{t:L.attn+attained+(l.learners?' / '+l.learners:'')}],[{t:L.act+(r.action||''),span:2}],(brand(p).sign?[{t:"Teacher's signature:",sig:true},{t:"HOD's signature: ____________   Date: ________"}]:[{t:"Teacher's signature: ____________   Date: ________"},{t:"HOD's signature: ____________"}])]};
+ return {title:`${L.title} ${l.lesson_no}${l.week_no?' | '+L.week+' '+l.week_no:''}`,header:[...head(p),`${l.class_name} | ${l.subject}${l.term?' | '+l.term:''}`,`${L.teacher}: ${p.full_name||'-'}${l.learners?' | '+L.learners+': '+l.learners:''}`],tables:[t1,t2,t3],file:`Lesson ${l.lesson_no} ${l.class_name} ${l.subject} ${l.date}`,signInline:true,...brand(p)};
 }
 function recordModel(d,cls,sub,p={}){
  const tr=d.track||{};let lastWeek=null,inWeek=0;const rows=[[ 'No.','Day','Date','Wk','Ls','Strand','Sub-strand / Topic','Specific learning outcome','Resources','Remarks'].map(H)];
  d.rows.forEach((r,i)=>{const wk=r.week_no||0;if(wk!==lastWeek){if(wk)rows.push([S('WEEK '+wk,10)]);lastWeek=wk;inWeek=0}inWeek++;const dt=parse(r.date);
   rows.push([{t:String(i+1)},{t:dt.toLocaleDateString('en-GB',{weekday:'short'})},{t:pad(dt.getDate())+'/'+pad(dt.getMonth()+1)+'/'+dt.getFullYear()},{t:wk?String(wk):''},{t:String(wk?inWeek:r.lesson_no)},{t:r.strand},{t:r.sub_strand},{t:r.slo},{t:r.resources},{t:r.remark}])});
  if(!d.rows.length)rows.push([{t:'No lessons yet.',span:10}]);
- return {title:'DAILY RECORDS OF WORK',landscape:true,compact:true,header:[...head(p),`${cls} | ${sub}${tr.term?' | '+tr.term:''}`,`Teacher: ${p.full_name||'-'}${tr.learners?' | No. of learners: '+tr.learners:''}`],tables:[{cols:[4,5,8,4,4,11,16,24,12,12],rows}],note:'Entries come from the lesson plans. Confirm in the Remarks column what was actually taught.',file:`Records of work ${cls} ${sub}`};
+ return {title:'DAILY RECORDS OF WORK',landscape:true,compact:true,header:[...head(p),`${cls} | ${sub}${tr.term?' | '+tr.term:''}`,`Teacher: ${p.full_name||'-'}${tr.learners?' | No. of learners: '+tr.learners:''}`],tables:[{cols:[4,5,8,4,4,11,16,24,12,12],rows}],note:'Entries come from the lesson plans. Confirm in the Remarks column what was actually taught.',file:`Records of work ${cls} ${sub}`,...brand(p)};
 }
 // ---- renderers
 function cellHtml(c){
@@ -38,9 +39,9 @@ function cellHtml(c){
  return `<td${c.span>1?` colspan="${c.span}"`:''}${st}>${c.b?`<b>${inner}</b>`:inner}</td>`;
 }
 function toHtml(m){
- return `<div class="ql${m.compact?' ql-compact':''}"><div class="ql-head"><b>${esc(m.header[0])}</b>${m.header.slice(1).map(h=>`<div>${esc(h)}</div>`).join('')}</div><h3>${esc(m.title)}</h3>`+
+ return `<div class="ql${m.compact?' ql-compact':''}"><div class="ql-head">${m.logo?`<img class="ql-logo" alt="" src="${m.logo}">`:''}<b>${esc(m.header[0])}</b>${m.header.slice(1).map(h=>`<div>${esc(h)}</div>`).join('')}</div><h3>${esc(m.title)}</h3>`+
  m.tables.map(t=>{const sum=t.cols.reduce((a,b)=>a+b,0);return `<table class="ql-t"><colgroup>${t.cols.map(c=>`<col style="width:${(c/sum*100).toFixed(1)}%">`).join('')}</colgroup>${t.rows.map(r=>'<tr>'+r.map(cellHtml).join('')+'</tr>').join('')}</table>`}).join('')+
- (m.note?`<p class="muted">${esc(m.note)}</p>`:'')+'</div>';
+ (m.sign?`<div class="ql-sign"><img alt="" src="${m.sign}"><div>Teacher's signature${m.signName?': '+esc(m.signName):''} &nbsp;&nbsp; Date: ____________</div></div>`:'')+(m.note?`<p class="muted">${esc(m.note)}</p>`:'')+'</div>';
 }
 // ---- calendar helpers
 function isTeaching(s,cal){cal=cal||{};const w=parse(s).getDay();if(w===0||w===6)return false;if(cal.term_start&&s<cal.term_start)return false;if(cal.term_end&&s>cal.term_end)return false;if(cal.break_start&&cal.break_end&&s>=cal.break_start&&s<=cal.break_end)return false;if((cal.holidays||[]).includes(s))return false;return true}
@@ -92,5 +93,5 @@ function addPage(key,title,navLabel,html,onShow,beforeKey){
  if(!wrapped){wrapped=true;const _go=root.go;root.go=function(page){const pg=pages[page];if(!pg)return _go(page);document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));pg.sec.classList.remove('hidden');document.querySelectorAll('.nav[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));document.querySelector('#pageTitle').textContent=pg.title;document.querySelector('.sidebar').classList.remove('open');window.scrollTo(0,0);pg.onShow&&pg.onShow()}}
  return sec;
 }
-root.PGR={loadSettings,showModal,exportDoc,shareDoc,docxXml,esc,pad,fmt,parse,longDate,lessonModel,recordModel,toHtml,isTeaching,nextTeaching,weekDays,addPage,settings:null,LAB};
+root.PGR={brand,loadSettings,showModal,exportDoc,shareDoc,docxXml,esc,pad,fmt,parse,longDate,lessonModel,recordModel,toHtml,isTeaching,nextTeaching,weekDays,addPage,settings:null,LAB};
 })();
