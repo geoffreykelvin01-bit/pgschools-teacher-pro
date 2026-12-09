@@ -326,6 +326,16 @@ async function libraryRoutes(req,env,user,path,method){
  if(!path.startsWith('/api/admin/'))return null;
  if(path==='/api/admin/me')return json({admin:isAdmin(env,user),email:user.email});
  if(!isAdmin(env,user))return json({error:'This account is not an administrator. Add its email to ADMIN_EMAILS in wrangler.toml and redeploy.'},403);
+ if(path==='/api/admin/identify'&&method==='POST'){
+  if(!env.GEMINI_API_KEY)return json({error:'The AI key (GEMINI_API_KEY) is not set, so the AI could not be used.'},503);
+  const b=await body(req)||{};const list=(Array.isArray(b.items)?b.items:[b]).slice(0,20);if(!list.length)return json({results:[]});
+  const prompt='You identify Kenyan school schemes of work. For each numbered file below decide: curriculum ("CBC" for PP1 to Grade 12, "8-4-4" for Standard 1-8 and Form 1-4, otherwise "Other"), grade (exactly "PP1","PP2","Grade 1".."Grade 12","Standard 1".."Standard 8","Form 1".."Form 4", or "" if it cannot be told), subject (the learning area, e.g. "Mathematics","Biology","Business Studies","Agriculture and Nutrition"), and term ("Term 1","Term 2","Term 3" or ""). Use the folder path, the file name and the text at the top of the document. Never guess: leave a field empty when the evidence is not there. Return one result per file with the same n.\n\n'+list.map((x,i)=>`#${i+1}\nPath: ${clip(x.path||x.name,200)}\nTop of document:\n${clip(x.head,700)}\n`).join('\n');
+  const ai=await gemini(env,prompt,{type:'object',properties:{results:{type:'array',items:{type:'object',properties:{n:{type:'integer'},curriculum:{type:'string'},grade:{type:'string'},subject:{type:'string'},term:{type:'string'}},required:['n','curriculum','grade','subject','term'],additionalProperties:false}}},required:['results'],additionalProperties:false});
+  if(!ai.ok)return json({error:aiError(ai)},502);
+  let raw;try{raw=JSON.parse(ai.raw)}catch{return json({error:'The AI answered in a form that could not be read. Try again.'},502)}
+  const results=(Array.isArray(raw.results)?raw.results:[]).map(r=>{const cur=curOf(r.curriculum),g=clip(r.grade,30),t=clip(r.term,10);return {n:r.n,curriculum:cur,grade:gradeOk(cur,g)?g:'',subject:clip(r.subject,80),term:/^Term [123]$/.test(t)?t:''}});
+  const one=results[0]||{};return json({results,...one});
+ }
  if(path==='/api/admin/library'&&method==='POST'){
   if(Number(req.headers.get('content-length')||0)>12*1024*1024)return json({error:'That upload is too large. Add fewer schemes at a time.'},413);
   const b=await body(req);const list=Array.isArray(b&&b.entries)?b.entries.slice(0,40):[];if(!list.length)return json({error:'Nothing to add.'},400);

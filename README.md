@@ -12,7 +12,7 @@ Developer: **Mr. Geoffrey** · geoffreykelvin01@gmail.com · 0746 747 806
 - **Other documents**: AI drafts of a scheme of work, appraisal, timetable or report. A PDF/Word reference file can be attached; it is read on the phone and never stored.
 - **My phone & backup**: PDF or Word as the default format, optional save folder, storage used, backup and restore.
 - **Contact developer** page, and the developer's details on the sign-in screen, privacy and terms pages and the admin portal.
-- **Administrator portal** (`/admin`): upload a zip (or single .docx/.pdf files) of schemes. Curriculum, Grade/Standard/Form, learning area and term are read from the top of each document (the file name is only a fallback). **Select all / complete ones / none**, optional "Fill blanks with AI", teacher list and **password reset**.
+- **Administrator portal** (`/admin`): upload a zip (or single .docx/.pdf files) of schemes. Curriculum, Grade/Standard/Form, learning area and term are read from the top of each document (the file name is only a fallback). the zip's folder names, page headers/footers and sibling files are used too, and anything still blank is filled automatically by AI (can be switched off). **Select all / complete ones / none**, teacher list and **password reset**.
 
 ## Storage: what lives where
 | Where | What | Size |

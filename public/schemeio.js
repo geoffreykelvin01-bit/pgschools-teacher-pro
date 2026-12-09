@@ -38,6 +38,13 @@ function detect(path,head,meta){
  if(!c&&/igcse|cambridge|british|\bib\b|edexcel/i.test(path))c={curriculum:'Other',grade:''};
  if(!sub){sub=subjOf(name,true);if(sub)src.subject='file name'}
  if(!term){const m=name.match(/\bterm\W*([123])\b|\bt([123])\b/i);if(m){term='Term '+(m[1]||m[2]);src.term='file name'}}
+ // 4) the folders the file sits in (nearest first), e.g. "Form 4/Term 2/Biology.docx" or "Grade 7 Term 1 schemes.zip/Maths.docx"
+ const folders=String(path||'').split('/').slice(0,-1).reverse().map(f=>f.replace(/\.(zip|docx|pdf)$/i,'').replace(/[_]+/g,' ').replace(/\bg(\d{1,2})\b/i,'grade $1').replace(/\bgr-?(\d{1,2})\b/i,'grade $1').replace(/\bf([1-4])\b/i,'form $1'));
+ for(const f of folders){
+  if(!c){const x=clsOf(f);if(x){c=x;src.grade='folder name'}}
+  if(!term){const t=termOf(f)||((f.match(/\bt([123])\b/i)||[])[1]?'Term '+f.match(/\bt([123])\b/i)[1]:'');if(t){term=t;src.term='folder name'}}
+  if(!sub){const x=subjOf(f);if(x){sub=x;src.subject='folder name'}}
+ }
  if(/8\W?4\W?4/.test(path)&&(!c||c.curriculum==='CBC')&&c&&/^Grade/.test(c.grade)){c={curriculum:'8-4-4',grade:'Standard '+c.grade.replace(/\D/g,'')}}
  out.curriculum=c?c.curriculum:(/8\W?4\W?4/.test(path)?'8-4-4':'CBC');out.grade=c?c.grade:'';out.subject=sub;out.term=term;out.src=src;
  return out;
@@ -144,5 +151,23 @@ async function readText(file,max=18000){
  const xml=await PGR.docxXml(u8),W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',doc=new DOMParser().parseFromString(xml,'application/xml');
  return [...doc.getElementsByTagNameNS(W,'p')].map(p=>[...p.getElementsByTagNameNS(W,'t')].map(t=>t.textContent).join('')).filter(x=>x.trim()).join('\n').slice(0,max);
 }
-root.PGSIO={readText,detect,readFile,parsePdf,parsePdfPages,pdfPages,clsOf,termOf,subjOf,pubs,SUBJ};
+/* Items in the same folder usually share a class and term. When the files that do say so all agree and none disagrees,
+   the files that say nothing get the same values (marked as assumed so the administrator can glance at them). */
+function propagate(items,gradeFits){
+ const dir=p=>String(p).split('/').slice(0,-1).join('/'),groups=new Map();
+ for(const it of items){const k=dir(it.path);(groups.get(k)||groups.set(k,[]).get(k)).push(it)}
+ let filled=0;
+ for(const g of groups.values()){
+  if(g.length<2)continue;
+  const gr=new Map(),tm=new Set(),sure=g.filter(i=>i.grade).length;
+  for(const i of g){if(i.grade)gr.set(i.curriculum+'|'+i.grade,[i.curriculum,i.grade]);if(i.term)tm.add(i.term)}
+  const okG=gr.size===1&&(g.length<=20||sure>=3),okT=tm.size===1&&(g.length<=20||g.filter(i=>i.term).length>=3);
+  for(const i of g){
+   if(!i.grade&&okG){const [c,gd]=[...gr.values()][0];if(!gradeFits||gradeFits(c,gd)){i.curriculum=c;i.grade=gd;(i.src=i.src||{}).grade='other files in the same folder (assumed)';filled++}}
+   if(!i.term&&okT){i.term=[...tm][0];(i.src=i.src||{}).term='other files in the same folder (assumed)';filled++}
+  }
+ }
+ return filled;
+}
+root.PGSIO={propagate,readText,detect,readFile,parsePdf,parsePdfPages,pdfPages,clsOf,termOf,subjOf,pubs,SUBJ};
 })();

@@ -22,7 +22,16 @@ async function extract(z,en){
  const lnl=z.dv.getUint16(en.off+26,true),lel=z.dv.getUint16(en.off+28,true),st=en.off+30+lnl+lel,raw=z.buf.subarray(st,st+en.csize);
  if(en.method===0)return raw;if(en.method===8)return inflate(raw);throw new Error('unsupported compression');
 }
-async function docxRows(u8){const z=readZip(u8),en=z.entries.find(x=>x.name==='word/document.xml');if(!en)throw new Error('not a Word file');return PGS.parseXml(new TextDecoder().decode(await extract(z,en)))}
+const WNS='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+async function docxRows(u8){
+ const z=readZip(u8),en=z.entries.find(x=>x.name==='word/document.xml');if(!en)throw new Error('not a Word file');
+ const xml=new TextDecoder().decode(await extract(z,en));let r=PGS.parseXml(xml);
+ if(r.rows.length<12){const r2=PGS.parseXml(xml,true);if(r2.rows.length>r.rows.length)r=r2} // second, more forgiving pass for unusual tables
+ // class / subject / term are often only in the page header or footer, which the main text does not include
+ let hd='';for(const h of z.entries.filter(x=>/^word\/(header|footer)\d*\.xml$/.test(x.name))){try{const d=new DOMParser().parseFromString(new TextDecoder().decode(await extract(z,h)),'application/xml');hd+=[...d.getElementsByTagNameNS(WNS,'p')].map(p=>[...p.getElementsByTagNameNS(WNS,'t')].map(t=>t.textContent).join('')).join('\n')+'\n'}catch{}}
+ if(hd.trim())r.head=hd.replace(/[ \t]+/g,' ').trim()+'\n'+r.head;
+ return r;
+}
 const isPdf=u8=>u8[0]===0x25&&u8[1]===0x50&&u8[2]===0x44&&u8[3]===0x46;
 
 // ---------- guessing curriculum / class / learning area / term: the top of the document first, the file name second ----------
@@ -62,8 +71,8 @@ async function handleFiles(files){
   if(low.endsWith('.zip')&&depth<2){let z;try{z=readZip(u8)}catch{skipped.push([path,'not a valid zip']);return}
    for(const en of z.entries){const nm=en.name;if(nm.endsWith('/')||/(^|\/)(__MACOSX|\.)/.test(nm)||/(^|\/)~\$/.test(nm))continue;
     const l=nm.toLowerCase();
-    if(l.endsWith('.docx')||l.endsWith('.pdf')||l.endsWith('.zip')){try{await walk(nm,await extract(z,en),depth+1)}catch{skipped.push([nm,'could not be opened'])}}
-    else skipped.push([nm,'not a Word or PDF scheme'])}
+    if(l.endsWith('.docx')||l.endsWith('.pdf')||l.endsWith('.zip')){const full=path+'/'+nm;try{await walk(full,await extract(z,en),depth+1)}catch{skipped.push([full,'could not be opened'])}}
+    else skipped.push([path+'/'+nm,'not a Word or PDF scheme'])}
    return}
   skipped.push([path,'not a .zip, .docx or .pdf file']);
  }
@@ -71,6 +80,7 @@ async function handleFiles(files){
  // drop copies with identical lessons
  const seen=new Map();
  for(const j of jobs){const h=await hash(JSON.stringify(j.rows));if(seen.has(h)){skipped.push([j.path,'same lessons as '+seen.get(h).split('/').pop()]);continue}seen.set(h,j.path);items.push(j)}
+ PGSIO.propagate(items,gradeFits);
  // labels: edition from publisher + year; avoid clashes with the library and with each other
  const used=new Map();for(const e of libIdx){const k=nameKey(curOf(e),e.grade,e.subject,e.term,e.label);used.set(k,1)}
  for(const it of items){
@@ -79,11 +89,13 @@ async function handleFiles(files){
   while(used.has(k)&&it.grade&&it.subject&&it.term){v++;label=(base?base+' · ':'')+'v'+v;k=nameKey(it.curriculum,it.grade,it.subject,it.term,label)}
   used.set(k,1);it.label=label;it.id=++uid;
   it.include=it.rows.length>=12&&!!it.grade&&!!it.subject&&!!it.term;
-  it.note=it.rows.length<12?`Only ${it.rows.length} lessons were read: check the file before adding`:(!it.grade||!it.subject||!it.term?'Fill in the missing details':'');
+  it.note=noteOf(it);
  }
  $('#readMsg').textContent=items.length?'':'No Word schemes were found in what you chose.';
  renderReview();
+ if(items.length&&$('#autoAI')&&$('#autoAI').checked)await runAI(true);
 }
+const noteOf=i=>i.rows.length<12?(i.rows.length?`Only ${i.rows.length} lessons were read: check the file before adding`:'No lessons could be read from this file: open it and check its table'):(!i.grade||!i.subject||!i.term?'Fill in the missing details':'');
 
 const srcNote=i=>{const p=[];if(i.src&&i.src.grade)p.push('class: '+i.src.grade);if(i.src&&i.src.subject)p.push('subject: '+i.src.subject);if(i.src&&i.src.term)p.push('term: '+i.src.term);return p.length?' · read from '+[...new Set(p.map(x=>x.split(': ')[1]))].join(' / ')+' ('+p.map(x=>x.split(': ')[0]).join(', ')+')':''};
 const ready=i=>i.rows.length>=12&&!!i.grade&&!!i.subject&&!!i.term;
@@ -104,8 +116,26 @@ $('#reviewT').addEventListener('input',e=>{const tr=e.target.closest('tr[data-id
  const sel=items.filter(i=>i.include).length;$('#reviewSum').textContent=`${items.length} scheme${items.length===1?'':'s'} read · ${sel} ticked to add. Fix any curriculum, class, learning area, term or edition that was guessed wrongly.`});
 $('#reviewT').addEventListener('change',e=>{if(e.target.id==='incAll')setSel(()=>e.target.checked)});
 $('#selAll').onclick=()=>setSel(()=>true);$('#selNone').onclick=()=>setSel(()=>false);$('#selReady').onclick=()=>setSel(ready);
-$('#aiBtn').onclick=async()=>{const todo=items.filter(i=>!i.grade||!i.subject||!i.term);if(!todo.length){$('#addMsg').textContent='Every scheme already has its details.';return}$('#aiBtn').disabled=true;let n=0;
- try{for(const i of todo){$('#addMsg').textContent=`Asking the AI… ${n+1} of ${todo.length}`;try{const d=await api('/admin/identify',{method:'POST',body:JSON.stringify({head:i.head||'',name:i.path.split('/').pop()})});if(!i.grade&&d.grade){i.curriculum=d.curriculum;i.grade=gradeFits(i.curriculum,d.grade)?d.grade:''}if(!i.subject&&d.subject)i.subject=d.subject;if(!i.term&&d.term)i.term=d.term;if(ready(i))i.note='';n++}catch(e){$('#addMsg').textContent=e.message;break}}}finally{$('#aiBtn').disabled=false}renderReview();if(n)$('#addMsg').textContent=`The AI filled in details for ${n} scheme${n===1?'':'s'}. Please check them.`};
+async function runAI(auto){
+ const todo=items.filter(i=>!i.grade||!i.subject||!i.term);
+ if(!todo.length){if(!auto)$('#addMsg').textContent='Every scheme already has its details.';return}
+ $('#aiBtn').disabled=true;let n=0,done=0;
+ try{
+  for(let k=0;k<todo.length;k+=15){
+   const part=todo.slice(k,k+15);$('#addMsg').textContent=`Filling the blanks with AI… ${Math.min(k+part.length,todo.length)} of ${todo.length}`;
+   let d;try{d=await api('/admin/identify',{method:'POST',body:JSON.stringify({items:part.map(i=>({path:i.path,head:(i.head||'').slice(0,700)}))})})}catch(e){$('#addMsg').textContent=(auto?'The details that could be read from the files are filled in. ':'')+'AI could not help: '+e.message;break}
+   (d.results||[]).forEach(r=>{const i=part[(r.n||0)-1];if(!i)return;let ch=false;
+    if(!i.grade&&r.grade){const cur=CURR[r.curriculum]?r.curriculum:i.curriculum;if(gradeFits(cur,r.grade)){i.curriculum=cur;i.grade=r.grade;(i.src=i.src||{}).grade='AI';ch=true}}
+    if(!i.subject&&r.subject){i.subject=r.subject;(i.src=i.src||{}).subject='AI';ch=true}
+    if(!i.term&&r.term){i.term=r.term;(i.src=i.src||{}).term='AI';ch=true}
+    if(ch){n++;i.note=noteOf(i);if(!i.include&&ready(i))i.include=true}});
+   done+=part.length;
+  }
+ }finally{$('#aiBtn').disabled=false}
+ renderReview();
+ if(n)$('#addMsg').textContent=`The AI filled in details for ${n} scheme${n===1?'':'s'}. Please glance over them.`;
+}
+$('#aiBtn').onclick=()=>runAI(false);
 $('#clearBtn').onclick=()=>{items=[];skipped=[];$('#fileIn').value='';$('#readMsg').textContent='';$('#addMsg').textContent='';renderReview()};
 $('#addBtn').onclick=async()=>{
  const pick=items.filter(i=>i.include);if(!pick.length){$('#addMsg').textContent='Tick at least one scheme.';return}

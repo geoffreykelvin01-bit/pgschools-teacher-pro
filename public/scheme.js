@@ -6,7 +6,7 @@ function fieldOf(h){const n=norm(h);if(!n)return '';
  if(/OUTCOME|MATOKEO|OBJECTIVE|MALENGO/.test(n))return 'slo';
  if(/INQ|DADISI|DADASI|MASWALI|QUESTION/.test(n))return 'kiq';
  if(/EXPERIENCE|SHUGHULI|ACTIVIT/.test(n))return 'exp';
- if(/RESOURCE|VIFAA|NYENZO|REFERENCE|MARUDIO|TEACHINGAID|LEARNINGAID/.test(n))return 'res';
+ if(/RESOURCE|VIFAA|NYENZO|REFERENCE|MARUDIO|TEACHINGAID|LEARNINGAID|^TLAIDS?$|TLMATERIAL|TLRESOURCE|TLMATERIALS/.test(n))return 'res';
  if(/ASSESS|TATHMINI|EVALUATION|TATHMINI/.test(n))return 'ass';
  if(/REFL|MAONI|REMARK|MAELEZO/.test(n))return 'refl';
  if(/SUBSTRAND|SSTRAND|MADANDOGO|SUBSTR|SUBTOPIC|SUBMADA/.test(n))return 'sub';
@@ -27,13 +27,14 @@ function grid(tr){
  return cells;
 }
 const num=t=>{const m=String(t||'').match(/\d+/);return m?parseInt(m[0]):0};
-function parseXml(xml){
+function parseXml(xml,relaxed){
  const doc=new DOMParser().parseFromString(xml,'application/xml');
  const body=doc.getElementsByTagNameNS(W,'body')[0];if(!body)return {rows:[],meta:{},head:''};
- const tables=[...body.children].filter(c=>c.localName==='tbl');
+ const flat=[];const walk=n=>{for(const c of n.children){if(c.localName==='sdt'){const sc=[...c.children].find(x=>x.localName==='sdtContent');if(sc)walk(sc)}else flat.push(c)}};walk(body);
+ const tables=flat.filter(c=>c.localName==='tbl');
  const meta={};let colField=null,width=0;const rows=[];let carry={week:0,strand:'',sub:''};
  let head='';{const ptx=p=>{let t='';for(const n of p.getElementsByTagNameNS(W,'*')){if(n.localName==='t')t+=n.textContent;else if(n.localName==='tab')t+=' '}return t.replace(/\s+/g,' ').trim()};
-  for(const node of body.children){if(head.length>1800)break;
+  for(const node of flat){if(head.length>1800)break;
    if(node.localName==='p'){const t=ptx(node);if(t)head+=t+'\n'}
    else if(node.localName==='tbl'){const trs0=[...node.children].filter(c=>c.localName==='tr');let isS=false;
     for(let i=0;i<Math.min(trs0.length,4)&&!isS;i++){const fs=new Set(grid(trs0[i]).map(c=>fieldOf(c.text)).filter(Boolean));if(fs.size>=4&&(fs.has('slo')||fs.has('sub')||fs.has('exp')))isS=true}
@@ -44,7 +45,10 @@ function parseXml(xml){
   const first=grid(trs[0]);
   if(first.some(c=>/^(LEARNINGAREA|SUBJECT)$/.test(norm(c.text)))&&trs[1]){const vals=grid(trs[1]);first.forEach((h,i)=>{const k=norm(h.text),v=vals[i]&&vals[i].text;if(k==='GRADEPP'||k==='GRADE'||k==='CLASS'||k==='FORM'||k==='STANDARD'||k==='STD')meta.grade=(k==='FORM'&&/^\d$/.test(v||''))?'Form '+v:((k==='STANDARD'||k==='STD')&&/^\d$/.test(v||''))?'Standard '+v:v;if(k==='LEARNINGAREA'||k==='SUBJECT')meta.subject=v;if(k==='TERM')meta.term=v;if(k==='YEAR')meta.year=v})}
   let hi=-2;
-  for(let i=0;i<Math.min(trs.length,4);i++){const cs=grid(trs[i]);const fs=cs.map(c=>fieldOf(c.text));const distinct=new Set(fs.filter(Boolean));if(distinct.size>=4&&(distinct.has('slo')||distinct.has('sub')||distinct.has('exp'))){hi=i;colField={};width=widthOf(cs);cs.forEach((c,k)=>{const f=fs[k];if(f)for(let j=0;j<c.span;j++)colField[c.col+j]=f});break}}
+  for(let i=0;i<Math.min(trs.length,relaxed?8:4);i++){const cs=grid(trs[i]);const fs=cs.map(c=>fieldOf(c.text));const distinct=new Set(fs.filter(Boolean));if(distinct.size>=(relaxed?3:4)&&(distinct.has('slo')||distinct.has('sub')||distinct.has('exp')||(relaxed&&(distinct.has('strand')||distinct.has('kiq'))))){hi=i;colField={};width=widthOf(cs);cs.forEach((c,k)=>{const f=fs[k];if(f)for(let j=0;j<c.span;j++)colField[c.col+j]=f});break}
+   if(relaxed&&trs[i+1]){ // a header split over two rows: join the labels that sit in the same columns
+    const c2=grid(trs[i+1]),m={};[...cs,...c2].forEach(c=>{const f=fieldOf(c.text);if(f)for(let j=0;j<c.span;j++)m[c.col+j]=m[c.col+j]||f});
+    const d2=new Set(Object.values(m));if(d2.size>=3&&(d2.has('slo')||d2.has('sub')||d2.has('exp')||d2.has('strand'))&&!(distinct.size>=3)){hi=i+1;colField=m;width=widthOf(cs);break}}}
   if(hi===-2){if(colField&&widthOf(first)===width)hi=-1;else continue}
   for(let i=hi+1;i<trs.length;i++){
    const cs=grid(trs[i]);if(!cs.some(c=>c.text))continue;
@@ -52,7 +56,7 @@ function parseXml(xml){
    for(const c of cs){const f=colField[c.col];if(!f)continue;if(fieldOf(c.text)===f&&c.text.length<30)hdrHits++;if(c.vm==='continue')continue;if(!rec[f])rec[f]=c.text}
    if(hdrHits>=3)continue;
    const slo=rec.slo||'',exp=rec.exp||'';
-   if(!slo&&!exp)continue;
+   if(!slo&&!exp&&!(relaxed&&(rec.sub||rec.strand)&&(rec.week||rec.lesson||rec.kiq)))continue;
    const wk=num(rec.week);if(wk)carry.week=wk;
    if(rec.strand)carry.strand=rec.strand.split('\n').join(' ');
    if(rec.sub)carry.sub=rec.sub.split('\n').map(x=>x.replace(/^\(|\)$/g,'').trim()).filter(Boolean).join(' – ');

@@ -3,13 +3,14 @@
 <main class="adm-wrap">
 <section id="gate" class="panel adm-gate"><h2>Checking your account…</h2><p class="muted" id="gateMsg"></p></section>
 <div id="adminApp" class="hidden">
-<div class="page-heading"><p class="eyebrow">SCHEME LIBRARY</p><h1>Add schemes of work</h1><p>Upload a .zip of schemes (or single Word .docx and PDF files) for CBC (PP1 to Grade 12), 8-4-4 (Standard 1 to Form 4) or any other curriculum. They are read in your browser. The curriculum, class (Grade, Standard or Form), learning area and term are read from the top of each file, so you only check them and press add.</p></div>
+<div class="page-heading"><p class="eyebrow">SCHEME LIBRARY</p><h1>Add schemes of work</h1><p>Upload a .zip of schemes (or single Word .docx and PDF files) for CBC (PP1 to Grade 12), 8-4-4 (Standard 1 to Form 4) or any other curriculum. They are read in your browser. The curriculum, class (Grade, Standard or Form), learning area and term are read from the top of each file, so you only check them and press add. Where a file does not say, the folder names and the other files in the same folder are used.</p></div>
 
 <section class="panel adm-card">
 <h3>1. Choose files</h3>
 <label class="drop" id="drop" for="fileIn"><span class="drop-ic">⇪</span><b>Drop a .zip, .docx or .pdf files here</b><small>or tap to choose · zips can hold many schemes · PDFs must have real text (not photos or scans)</small></label>
 <label class="adm-bulk">Curriculum for these files<select id="bulkCur"><option value="auto">Detect from file names</option><option value="CBC">CBC / CBE</option><option value="8-4-4">8-4-4</option><option value="Other">Other (IGCSE, IB, private...)</option></select></label>
 <input id="fileIn" type="file" accept=".zip,.docx,.pdf,application/pdf,application/zip" multiple class="hidden">
+<label class="adm-bulk" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="autoAI" checked style="width:auto"> Use AI automatically for anything the files do not say</label>
 <p class="message" id="readMsg"></p>
 </section>
 
