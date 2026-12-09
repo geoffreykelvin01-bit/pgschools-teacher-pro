@@ -65,23 +65,6 @@ async function loadAll(){
 }
 const nameKey=(c,g,s,t,l)=>[c,g,s,t,l].map(x=>String(x).trim().toLowerCase()).join('|');
 
-// PDF text extraction and conservative row parsing. All detected metadata remains editable for verification.
-async function pdfRows(file){
- const text=await PGPDF.text(file);if(!text||text.length<80)throw new Error('No selectable text found (scanned PDF: run OCR first)');
- const lines=text.split(/\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
- const meta={};const all=lines.slice(0,35).join(' ');
- const gm=all.match(/\b(Form\s*[1-4]|Standard\s*[1-8]|Std\s*[1-8]|Grade\s*(?:[1-9]|1[0-2])|PP[12])\b/i);if(gm)meta.grade=gm[1];
- const tm=all.match(/\bTerm\s*[123]\b/i);if(tm)meta.term=tm[0];
- const sm=all.match(/\b(Mathematics|English|Kiswahili|Biology|Chemistry|Physics|Geography|History(?: and Government)?|Agriculture|Business Studies|Computer Studies|Integrated Science|Social Studies)\b/i);if(sm)meta.subject=sm[1];
- const rows=[];let week=1,lesson=0;
- for(const line of lines){const w=line.match(/\bWeek\s*(\d+)\b/i);if(w)week=+w[1];const l=line.match(/\bLesson\s*(\d+)\b/i);if(l)lesson=+l[1];
-  if(/^(week|lesson|strand|sub.?strand|topic|sub.?topic|learning outcome|objective|resources|assessment|page\s+\d)/i.test(line))continue;
-  const bits=line.split(/\t+|\s\|\s/).map(x=>x.trim()).filter(Boolean);
-  if(bits.length>=2&&line.length>35){const joined=bits.join(' | ');rows.push({week,lesson:++lesson,strand:bits.length>3?bits[0]:'',sub_strand:bits.length>3?bits[1]:bits[0],slo:bits.length>3?bits.slice(2,4).join('; '):bits.slice(1,3).join('; '),kiq:'',exp:bits.slice(2).join('; '),res:'',ass:''})}
- }
- if(rows.length<3){const chunks=lines.filter(x=>x.length>45&&!/^(page|copyright|www\.)/i.test(x));chunks.forEach((x,i)=>rows.push({week:Math.floor(i/5)+1,lesson:i%5+1,strand:'',sub_strand:x.slice(0,180),slo:x,kiq:'',exp:x,res:'',ass:''}));}
- if(!rows.length)throw new Error('Could not identify scheme rows in this PDF');return {rows,meta,text};
-}
 // ---------- reading uploads ----------
 async function handleFiles(files){
  items=[];skipped=[];$('#reviewCard').classList.add('hidden');$('#readMsg').textContent='Reading…';
@@ -92,12 +75,11 @@ async function handleFiles(files){
  async function walk(path,u8,depth){
   const low=path.toLowerCase();
   if(low.endsWith('.docx'))return addDocx(path,u8);
-  if(low.endsWith('.pdf')){try{const f=new File([u8],path.split('/').pop(),{type:'application/pdf'}),p=await pdfRows(f),gs=guess(path,{...p.meta,header:p.text.slice(0,5000)});if(bulk!=='auto'){gs.curriculum=bulk;if(!gradeFits(bulk,gs.grade))gs.grade=''}jobs.push({path,rows:p.rows,...gs,note:'PDF text extraction is approximate. Verify every row and metadata before adding.'})}catch(e){skipped.push([path,e.message||'PDF could not be read'])}return}
   if(low.endsWith('.zip')&&depth<2){let z;try{z=readZip(u8)}catch{skipped.push([path,'not a valid zip']);return}
    for(const en of z.entries){const nm=en.name;if(nm.endsWith('/')||/(^|\/)(__MACOSX|\.)/.test(nm)||/(^|\/)~\$/.test(nm))continue;
     const l=nm.toLowerCase();
-    if(l.endsWith('.docx')||l.endsWith('.pdf')||l.endsWith('.zip')){try{await walk(nm,await extract(z,en),depth+1)}catch{skipped.push([nm,'could not be opened'])}}
-    else skipped.push([nm,'unsupported file type'])}
+    if(l.endsWith('.docx')||l.endsWith('.zip')){try{await walk(nm,await extract(z,en),depth+1)}catch{skipped.push([nm,'could not be opened'])}}
+    else skipped.push([nm,l.endsWith('.pdf')?'PDF: save it as .docx first (PDFs cannot be read reliably)':'not a Word scheme'])}
    return}
   skipped.push([path,'not a .zip or .docx file']);
  }
@@ -112,8 +94,8 @@ async function handleFiles(files){
   let label=base,k=nameKey(it.curriculum,it.grade,it.subject,it.term,label),v=1;
   while(used.has(k)&&it.grade&&it.subject&&it.term){v++;label=(base?base+' · ':'')+'v'+v;k=nameKey(it.curriculum,it.grade,it.subject,it.term,label)}
   used.set(k,1);it.label=label;it.id=++uid;
-  it.include=it.rows.length>=3&&!!it.grade&&!!it.subject&&!!it.term;
-  it.note=it.rows.length<3?`Only ${it.rows.length} entries were read: check the file`:(!it.grade||!it.subject||!it.term?'Fill in the missing details':(it.note||''));
+  it.include=it.rows.length>=12&&!!it.grade&&!!it.subject&&!!it.term;
+  it.note=it.rows.length<12?`Only ${it.rows.length} lessons were read: check the file before adding`:(!it.grade||!it.subject||!it.term?'Fill in the missing details':'');
  }
  $('#readMsg').textContent=items.length?'':'No Word schemes were found in what you chose.';
  renderReview();
@@ -122,7 +104,7 @@ async function handleFiles(files){
 function renderReview(){
  const card=$('#reviewCard');if(!items.length&&!skipped.length){card.classList.add('hidden');return}
  card.classList.remove('hidden');
- const sel=items.filter(i=>i.include).length;$('#selectAll').checked=items.length>0&&sel===items.length;
+ const sel=items.filter(i=>i.include).length;
  $('#reviewSum').textContent=`${items.length} scheme${items.length===1?'':'s'} read · ${sel} ticked to add. Fix any curriculum, class, learning area, term or edition that was guessed wrongly.`;
  $('#reviewT').innerHTML=`<tr><th></th><th>File</th><th>Curriculum</th><th>Class / grade</th><th>Learning area</th><th>Term</th><th>Edition</th><th>Lessons</th></tr>`+items.map(i=>`<tr data-id="${i.id}"><td><input type="checkbox" class="inc" ${i.include?'checked':''} aria-label="Add this scheme"></td><td class="fn" title="${esc(i.path)}">${esc(i.path.split('/').pop())}${i.note?`<small class="warn">${esc(i.note)}</small>`:''}</td><td>${currCell(i.curriculum,'c')}</td><td>${gradeCell(i.curriculum,i.grade,'g')}</td><td><input class="s" list="subjList" value="${esc(i.subject)}" maxlength="80"></td><td><select class="t"><option value="">–</option>${['Term 1','Term 2','Term 3'].map(t=>`<option${t===i.term?' selected':''}>${t}</option>`).join('')}</select></td><td><input class="l" value="${esc(i.label)}" maxlength="60" placeholder="e.g. Klb · 2025"></td><td class="n">${i.rows.length}</td></tr>`).join('');
  const sk=$('#skipBox');if(skipped.length){sk.classList.remove('hidden');sk.innerHTML=`<b>${skipped.length} file${skipped.length===1?'':'s'} left out</b><ul>${skipped.slice(0,40).map(([n,w])=>`<li>${esc(n.split('/').pop())} <small>${esc(w)}</small></li>`).join('')}${skipped.length>40?`<li>…and ${skipped.length-40} more</li>`:''}</ul>`}else sk.classList.add('hidden');
@@ -133,7 +115,6 @@ $('#reviewT').addEventListener('input',e=>{const tr=e.target.closest('tr[data-id
  if(e.target.classList.contains('inc'))it.include=e.target.checked;
  if(it.grade&&it.subject&&it.term&&it.note==='Fill in the missing details'){it.note='';tr.querySelector('.warn')?.remove()}
  const sel=items.filter(i=>i.include).length;$('#reviewSum').textContent=`${items.length} scheme${items.length===1?'':'s'} read · ${sel} ticked to add. Fix any curriculum, class, learning area, term or edition that was guessed wrongly.`});
-$('#selectAll').onchange=e=>{items.forEach(i=>i.include=e.target.checked);renderReview()};
 $('#clearBtn').onclick=()=>{items=[];skipped=[];$('#fileIn').value='';$('#readMsg').textContent='';$('#addMsg').textContent='';renderReview()};
 $('#addBtn').onclick=async()=>{
  const pick=items.filter(i=>i.include);if(!pick.length){$('#addMsg').textContent='Tick at least one scheme.';return}

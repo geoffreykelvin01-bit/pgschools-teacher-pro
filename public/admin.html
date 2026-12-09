@@ -3,20 +3,20 @@
 <main class="adm-wrap">
 <section id="gate" class="panel adm-gate"><h2>Checking your account…</h2><p class="muted" id="gateMsg"></p></section>
 <div id="adminApp" class="hidden">
-<div class="page-heading"><p class="eyebrow">SCHEME LIBRARY</p><h1>Add schemes of work</h1><p>Upload a .zip containing Word/PDF schemes, or individual .docx/.pdf files for CBC (PP1 to Grade 12), 8-4-4 (Standard 1 to Form 4) or any other curriculum. They are read in your browser, you choose the curriculum and class, and they join the built-in library for every teacher.</p></div>
+<div class="page-heading"><p class="eyebrow">SCHEME LIBRARY</p><h1>Add schemes of work</h1><p>Upload a .zip of Word schemes (or single .docx files) for CBC (PP1 to Grade 12), 8-4-4 (Standard 1 to Form 4) or any other curriculum. They are read in your browser, you choose the curriculum and class, and they join the built-in library for every teacher.</p></div>
 
 <section class="panel adm-card">
 <h3>1. Choose files</h3>
-<label class="drop" id="drop" for="fileIn"><span class="drop-ic">⇪</span><b>Drop a .zip, .docx or .pdf files here</b><small>or tap to choose · zips can hold many schemes · Word and text-based PDF schemes are supported; scanned PDFs need OCR first</small></label>
+<label class="drop" id="drop" for="fileIn"><span class="drop-ic">⇪</span><b>Drop a .zip or .docx files here</b><small>or tap to choose · zips can hold many schemes · only Word (.docx) schemes can be read</small></label>
 <label class="adm-bulk">Curriculum for these files<select id="bulkCur"><option value="auto">Detect from file names</option><option value="CBC">CBC / CBE</option><option value="8-4-4">8-4-4</option><option value="Other">Other (IGCSE, IB, private...)</option></select></label>
-<input id="fileIn" type="file" accept=".zip,.docx,.pdf" multiple class="hidden">
+<input id="fileIn" type="file" accept=".zip,.docx" multiple class="hidden">
 <p class="message" id="readMsg"></p>
 </section>
 
 <section class="panel adm-card hidden" id="reviewCard">
 <h3>2. Check the details</h3>
 <p class="muted" id="reviewSum"></p>
-<label class="adm-select-all"><input type="checkbox" id="selectAll" checked> Select all detected schemes</label><div class="adm-scroll"><table class="adm-t" id="reviewT"></table></div>
+<div class="adm-scroll"><table class="adm-t" id="reviewT"></table></div>
 <div class="adm-skip hidden" id="skipBox"></div>
 <div class="actions"><span class="message" id="addMsg"></span><button type="button" class="secondary" id="clearBtn">Clear</button><button type="button" class="primary" id="addBtn">Add selected to the library</button></div>
 </section>
@@ -32,7 +32,7 @@
 <div class="actions"><span class="message" id="exMsg"></span><button type="button" class="secondary" id="exBtn">⬇ Download merged library (.zip)</button></div>
 </section>
 </div>
-</main><footer class="app-footer">Developer: <b>Mr. Geoffrey</b> · <a href="mailto:geoffreykelvin01@gmail.com">geoffreykelvin01@gmail.com</a> · <a href="tel:0746747806">0746747806</a></footer>
+</main>
 <div id="toast" class="toast"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs" type="module"></script><script src="/pdf-loader.js"></script><script src="/docx.js"></script><script src="/scheme.js"></script><script src="/admin.js"></script>
+<script src="/docx.js"></script><script src="/scheme.js"></script><script src="/admin.js"></script>
 </body></html>

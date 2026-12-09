@@ -53,7 +53,7 @@ const QL_FIELDS=['strand','sub_strand','slos','learning_experiences','key_inquir
 const cleanText=v=>Array.isArray(v)?v.map(x=>String(x)).join('\n'):String(v??'');
 const FREE_LIMIT=25;
 async function api(req,env){const url=new URL(req.url), path=url.pathname, method=req.method;
- if(path==='/api/health')return json({ok:true,app:'PGSchools Teacher Pro',version:'1.0.1'});
+ if(path==='/api/health')return json({ok:true,app:'PGSchools Teacher Pro',version:'0.5.0'});
  if(path==='/api/auth/register'&&method==='POST'){
   if(await limited(env,'reg:'+(req.headers.get('CF-Connecting-IP')||'x'),10,3600))return json({error:'Too many sign-up attempts. Please try again in an hour.'},429);
   const b=await body(req);if(!b||!/^\S+@\S+\.\S+$/.test(b.email||'')||typeof b.password!=='string'||b.password.length<10)return json({error:'Enter a valid email and a password of at least 10 characters.'},400);
@@ -81,7 +81,7 @@ async function api(req,env){const url=new URL(req.url), path=url.pathname, metho
  if(path==='/api/ai/generate'&&method==='POST'){
   if(!env.GEMINI_API_KEY)return json({error:'AI generation is not configured yet. Add GEMINI_API_KEY as a Worker secret.'},503);
   const b=await body(req)||{};
-  const allowed=['lesson-plan','scheme-of-work','record-of-work'];
+  const allowed=['lesson-plan','scheme-of-work','record-of-work','lesson-notes','assessment-record','class-register','teacher-appraisal','teaching-timetable','professional-report'];
   if(!allowed.includes(b.type))return json({error:'Choose a supported document type.'},400);
   const instruction=String(b.instruction||'').trim();
   if(instruction.length<8||instruction.length>5000)return json({error:'Describe the document in at least 8 characters and no more than 5,000.'},400);
@@ -270,7 +270,36 @@ async function extra(req,env,user,url,path,method){
   const rows=await env.DB.prepare('SELECT q.id,q.lesson_no,q.lesson_date,q.content_json,t.class_name,t.subject FROM quick_lessons q JOIN lesson_tracks t ON t.id=q.track_id WHERE q.user_id=? AND q.lesson_date>=? AND q.lesson_date<=? ORDER BY q.lesson_date').bind(user.id,from,to).all();
   return json({lessons:(rows.results||[]).map(r=>({id:r.id,lesson_no:r.lesson_no,date:r.lesson_date,class_name:r.class_name,subject:r.subject,sub_strand:parseJ(r.content_json,{}).sub_strand||''}))});
  }
- // Learner-facing worksheets, quizzes, notes and assessments are intentionally not exposed by this app.
+ // ---- extra documents from a lesson
+ if(path==='/api/quick/extras'&&method==='POST'){
+  if(!env.GEMINI_API_KEY)return json({error:'AI generation is not configured yet.'},503);
+  const b=await body(req)||{};const kind=['worksheet','quiz','notes'].includes(b.kind)?b.kind:'';if(!kind)return json({error:'Choose worksheet, quiz or notes.'},400);
+  const r=await env.DB.prepare('SELECT q.id,q.content_json,t.class_name,t.subject,t.language FROM quick_lessons q JOIN lesson_tracks t ON t.id=q.track_id WHERE q.id=? AND q.user_id=?').bind(String(b.lesson_id||''),user.id).first();
+  if(!r)return json({error:'Lesson not found.'},404);
+  if((await usageLeft(env,user))===0)return json({error:'You have used your free generations for today. Continue tomorrow or upgrade to Pro.'},429);
+  const c=parseJ(r.content_json,{}),lang=r.language||(/kiswahili/i.test(r.subject)?'sw':'en');
+  const task={worksheet:'a learner WORKSHEET with 8 questions of mixed difficulty (include 1-2 real-life or higher-order questions) and a MARKING SCHEME with answers and marks',quiz:'a 5-question QUICK QUIZ / exit ticket (mix of short-answer and multiple choice with options A-D) and a MARKING SCHEME with answers and marks',notes:'concise LEARNER NOTES: key terms with definitions, worked examples or explanations, and a short summary. marking_scheme may be an empty string'}[kind];
+  const prompt=`You are a Kenyan CBC teaching assistant. Prepare ${task} for this lesson. Return JSON only.
+CLASS: ${r.class_name}. LEARNING AREA: ${r.subject}. LANGUAGE: ${lang==='sw'?'Kiswahili sanifu':'English'}.
+LESSON: strand ${c.strand||'-'}; sub-strand ${c.sub_strand||'-'}; outcomes ${String(c.slos||'').slice(0,500)}; learning experiences ${String(c.learning_experiences||'').slice(0,400)}.
+Rules: stay strictly within this lesson's outcomes and the grade level; use Kenyan contexts; number questions; plain text, no markdown; keep it under 500 words in total. Fields: title, instructions (one or two sentences for the learner), content, marking_scheme.`;
+  const ai=await gemini(env,prompt,{type:'object',properties:{title:{type:'string'},instructions:{type:'string'},content:{type:'string'},marking_scheme:{type:'string'}},required:['title','instructions','content','marking_scheme'],additionalProperties:false});
+  if(!ai.ok)return json({error:aiError(ai)},502);
+  let g;try{g=JSON.parse(ai.raw)}catch{return json({error:'The AI returned an unreadable result. Please try again.'},502)}
+  const ex={title:cleanText(g.title),instructions:cleanText(g.instructions),content:cleanText(g.content),marking_scheme:cleanText(g.marking_scheme)};
+  c.extras=c.extras||{};c.extras[kind]=ex;
+  await env.DB.prepare('UPDATE quick_lessons SET content_json=? WHERE id=? AND user_id=?').bind(JSON.stringify(c),r.id,user.id).run();
+  if(user.plan==='free')await env.DB.prepare("INSERT INTO ai_usage(user_id,usage_date) VALUES(?,DATE('now'))").bind(user.id).run();
+  return json({ok:true,extra:ex,remainingToday:await usageLeft(env,user)});
+ }
+ // ---- assessments
+ if(path==='/api/assessments'&&method==='GET'){const rows=await env.DB.prepare('SELECT id,class_name,subject,title,assess_date,out_of,scale,marks_json FROM assessments WHERE user_id=? ORDER BY updated_at DESC LIMIT 100').bind(user.id).all();return json({assessments:(rows.results||[]).map(r=>({id:r.id,class_name:r.class_name,subject:r.subject,title:r.title,date:r.assess_date,out_of:r.out_of,scale:r.scale,count:parseJ(r.marks_json,[]).length}))})}
+ const clean=b=>{const marks=(Array.isArray(b.marks)?b.marks:[]).slice(0,300).map(x=>({name:String(x.name||'').trim().slice(0,80),mark:x.mark===null||x.mark===''||x.mark===undefined?null:Math.max(0,Number(x.mark))})).filter(x=>x.name&&(x.mark===null||Number.isFinite(x.mark)));return {class_name:String(b.class_name||'').trim().slice(0,60),subject:String(b.subject||'').trim().slice(0,80),title:String(b.title||'').trim().slice(0,120),date:/^\d{4}-\d{2}-\d{2}$/.test(String(b.date||''))?String(b.date):'',out_of:Math.min(1000,Math.max(1,parseInt(b.out_of)||100)),scale:b.scale==='four'?'four':'eight',marks}};
+ if(path==='/api/assessments'&&method==='POST'){const a=clean(await body(req)||{});if(!a.class_name||!a.subject||!a.title)return json({error:'Enter the class, subject and a title for the assessment.'},400);if(!a.marks.length)return json({error:'Add at least one learner with a mark.'},400);const id=uid();await env.DB.prepare('INSERT INTO assessments(id,user_id,class_name,subject,title,assess_date,out_of,scale,marks_json) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,user.id,a.class_name,a.subject,a.title,a.date,a.out_of,a.scale,JSON.stringify(a.marks)).run();return json({ok:true,id},201)}
+ const am=path.match(/^\/api\/assessments\/([\w-]+)$/);
+ if(am&&method==='GET'){const r=await env.DB.prepare('SELECT * FROM assessments WHERE id=? AND user_id=?').bind(am[1],user.id).first();if(!r)return json({error:'Assessment not found.'},404);return json({assessment:{id:r.id,class_name:r.class_name,subject:r.subject,title:r.title,date:r.assess_date,out_of:r.out_of,scale:r.scale,marks:parseJ(r.marks_json,[])}})}
+ if(am&&method==='PUT'){const a=clean(await body(req)||{});if(!a.title||!a.marks.length)return json({error:'Enter a title and at least one mark.'},400);await env.DB.prepare('UPDATE assessments SET class_name=?,subject=?,title=?,assess_date=?,out_of=?,scale=?,marks_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?').bind(a.class_name,a.subject,a.title,a.date,a.out_of,a.scale,JSON.stringify(a.marks),am[1],user.id).run();return json({ok:true})}
+ if(am&&method==='DELETE'){await env.DB.prepare('DELETE FROM assessments WHERE id=? AND user_id=?').bind(am[1],user.id).run();return json({ok:true})}
  // ---- read-only share links
  if(path==='/api/shares'&&method==='GET'){const rows=await env.DB.prepare('SELECT token,class_name,subject,created_at FROM shares WHERE user_id=? ORDER BY created_at DESC LIMIT 50').bind(user.id).all();return json({shares:rows.results||[]})}
  if(path==='/api/shares'&&method==='POST'){const b=await body(req)||{},c=String(b.class_name||'').trim(),sj=String(b.subject||'').trim();if(!c||!sj)return json({error:'Enter a class and subject first.'},400);let sh=await env.DB.prepare('SELECT token FROM shares WHERE user_id=? AND lower(class_name)=lower(?) AND lower(subject)=lower(?)').bind(user.id,c,sj).first();if(!sh){const token=randToken();await env.DB.prepare('INSERT INTO shares(token,user_id,class_name,subject) VALUES(?,?,?,?)').bind(token,user.id,c,sj).run();sh={token}}return json({ok:true,token:sh.token,path:'/s/'+sh.token})}

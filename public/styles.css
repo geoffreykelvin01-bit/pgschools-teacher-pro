@@ -59,5 +59,3 @@
 
 .adm-bulk{display:flex;align-items:center;gap:.6rem;margin-top:.8rem;flex-wrap:wrap;font-weight:600}
 .adm-bulk select{max-width:100%}
-
-.app-footer{padding:14px 22px;text-align:center;font-size:12px;color:var(--muted);border-top:1px solid var(--line);background:var(--panel)}.app-footer a{color:inherit}.adm-select-all{display:flex;align-items:center;gap:9px;margin:10px 0;font-weight:600}.adm-select-all input{width:18px;height:18px}
