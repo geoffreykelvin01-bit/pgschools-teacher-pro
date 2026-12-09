@@ -273,7 +273,7 @@ async function extra(req,env,user,url,path,method){
  if(path==='/api/settings'&&method==='PUT'){
   const b=await body(req)||{},c=b.calendar||{};const d=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v):'';
   const cal={term_start:d(c.term_start),term_end:d(c.term_end),break_start:d(c.break_start),break_end:d(c.break_end),holidays_text:String(c.holidays_text||'').slice(0,2000),holidays:[...new Set((String(c.holidays_text||'').match(/\d{4}-\d{2}-\d{2}/g)||[]))].slice(0,60)};
-  const tt=(Array.isArray(b.timetable)?b.timetable:[]).slice(0,5).map(x=>({day:Math.min(5,Math.max(1,parseInt(x.day)||1)),items:(Array.isArray(x.items)?x.items:[]).slice(0,12).map(i=>({class_name:String(i.class_name||'').trim().slice(0,60),subject:String(i.subject||'').trim().slice(0,80)})).filter(i=>i.class_name&&i.subject)}));
+  const tt=(Array.isArray(b.timetable)?b.timetable:[]).slice(0,5).map(x=>({day:Math.min(5,Math.max(1,parseInt(x.day)||1)),items:(Array.isArray(x.items)?x.items:[]).slice(0,16).map(i=>({class_name:String(i.class_name||'').trim().slice(0,60),subject:String(i.subject||'').trim().slice(0,80),time:/^([01]\d|2[0-3]):[0-5]\d$/.test(String(i.time||''))?String(i.time):''})).filter(i=>i.class_name&&i.subject).sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0)}));
   await env.DB.prepare('INSERT INTO teacher_settings(user_id,calendar_json,timetable_json,curriculum_notes,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET calendar_json=excluded.calendar_json,timetable_json=excluded.timetable_json,curriculum_notes=excluded.curriculum_notes,updated_at=CURRENT_TIMESTAMP').bind(user.id,JSON.stringify(cal),JSON.stringify(tt),String(b.curriculum_notes||'').slice(0,1500)).run();
   return json({ok:true,calendar:cal,timetable:tt});
  }
