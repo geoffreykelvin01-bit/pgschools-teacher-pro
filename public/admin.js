@@ -23,26 +23,10 @@ async function extract(z,en){
  if(en.method===0)return raw;if(en.method===8)return inflate(raw);throw new Error('unsupported compression');
 }
 async function docxRows(u8){const z=readZip(u8),en=z.entries.find(x=>x.name==='word/document.xml');if(!en)throw new Error('not a Word file');return PGS.parseXml(new TextDecoder().decode(await extract(z,en)))}
+const isPdf=u8=>u8[0]===0x25&&u8[1]===0x50&&u8[2]===0x44&&u8[3]===0x46;
 
-// ---------- guessing grade / learning area / term / edition ----------
-const SUBJ=[[/physics|phy\b/,'Physics'],[/chemistry|chem\b/,'Chemistry'],[/biology|bio\b/,'Biology'],[/history|hist\b|\bhgc\b/,'History and Government'],[/geograph|geo\b/,'Geography'],[/business|\bbst\b/,'Business Studies'],[/computer|\bcs\b|ict/,'Computer Studies'],[/creative|crt|crea/,'Creative Arts and Sports'],[/agri|agr/,'Agriculture and Nutrition'],[/\bire\b|islamic/,'IRE'],[/\bcre\b|c-r-e|-cre-|christian/,'CRE'],[/english|eng/,'English'],[/kisw|kis/,'Kiswahili'],[/math/,'Mathematics'],[/pre-?tech|pretech|\bpre\b|-pre-/,'Pre-Technical Studies'],[/sci/,'Integrated Science'],[/sst|social/,'Social Studies'],[/french/,'French']];
-const PUB=[[/klb/,'Klb'],[/top[- ]scholar/,'Top Scholar'],[/spotlight/,'Spotlight'],[/mentor/,'Mentor'],[/oxford/,'Oxford'],[/smart[- ]minds/,'Smart Minds'],[/moran/,'Moran'],[/msomiplus/,'Msomiplus'],[/skills/,'Skills'],[/master/,'Master'],[/akili[- ]pevu/,'Akili Pevu'],[/active/,'Active'],[/tusome/,'Tusome']];
-function guess(path,meta){
- const n=path.split('/').pop().toLowerCase(),all=path.toLowerCase();
- let curriculum='CBC',cls='';
- const fm=n.match(/\bform\W*([1-4])\b|\bf([1-4])\b/),sm=n.match(/\b(?:std|standard|class)\W*([1-8])\b/);
- if(/8\W?4\W?4/.test(all)||fm||sm){curriculum='8-4-4';if(fm)cls='Form '+(fm[1]||fm[2]);else if(sm)cls='Standard '+sm[1]}
- else if(/igcse|cambridge|british|\bib\b|edexcel/.test(all)){curriculum='Other';const ym=n.match(/\byear\W*(\d{1,2})\b/);if(ym)cls='Year '+ym[1]}
- if(!cls&&meta&&meta.grade){const mg=String(meta.grade).trim(),m1=mg.match(/^(?:form|f)\W*([1-4])$/i),m2=mg.match(/^(?:standard|std|class)\W*([1-8])$/i);if(m1){curriculum='8-4-4';cls='Form '+m1[1]}else if(m2&&/8\W?4\W?4|std|standard/i.test(all+mg)){curriculum='8-4-4';cls='Standard '+m2[1]}}
- let g=n.match(/gr-?\s*(\d{1,2})|grade\W*(\d{1,2})|\bg(\d{1,2})\b/);g=g?(g[1]||g[2]||g[3]):'';
- if(!g&&/\bpp\s*([12])\b/.test(n))g='PP'+RegExp.$1;
- if(!g&&meta&&meta.grade){const m=String(meta.grade).match(/\d+/);if(m)g=m[0]}
- const grade=cls||(/^PP/.test(g)?g:(g?'Grade '+g:''));
- let subject=(SUBJ.find(([r])=>r.test(n))||[])[1]||'';if(!subject&&meta&&meta.subject)subject=(SUBJ.find(([r])=>r.test(String(meta.subject).toLowerCase()))||[])[1]||'';
- let t=n.match(/term\W*(\d)|\bt(\d)\b|\bt(\d)-/)||all.match(/term\W*(\d)/);t=t?(t[1]||t[2]||t[3]):'';if(!t&&meta&&meta.term){const m=String(meta.term).match(/\d/);if(m)t=m[0]}
- const pubs=PUB.filter(([r])=>r.test(n)).map(x=>x[1]);
- return {curriculum,grade:gradeFits(curriculum,grade)?grade:'',subject,term:/^[123]$/.test(t)?'Term '+t:'',pubs};
-}
+// ---------- guessing curriculum / class / learning area / term: the top of the document first, the file name second ----------
+function guess(path,meta,head){const d=PGSIO.detect(path,head,meta);return {curriculum:d.curriculum,grade:gradeFits(d.curriculum,d.grade)?d.grade:'',subject:d.subject,term:d.term,src:d.src||{},pubs:PGSIO.pubs(path)}}
 const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 
 // ---------- state ----------
@@ -70,18 +54,18 @@ async function handleFiles(files){
  items=[];skipped=[];$('#reviewCard').classList.add('hidden');$('#readMsg').textContent='Reading…';
  const jobs=[],bulk=$('#bulkCur').value;
  async function addDocx(path,u8){
-  try{const {rows,meta}=await docxRows(u8);const gs=guess(path,meta);if(bulk!=='auto'){gs.curriculum=bulk;if(!gradeFits(bulk,gs.grade))gs.grade=''}jobs.push({path,rows,...gs})}catch(e){skipped.push([path,'could not be read as a Word scheme'])}
+  try{const {rows,meta,head}=isPdf(u8)?await PGSIO.parsePdf(u8):await docxRows(u8);const gs=guess(path,meta,head);if(bulk!=='auto'){gs.curriculum=bulk;if(!gradeFits(bulk,gs.grade))gs.grade=''}jobs.push({path,rows,head,kind:isPdf(u8)?'PDF':'Word',...gs})}catch(e){skipped.push([path,e&&/no readable text/i.test(e.message)?e.message:'could not be read as a scheme of work'])}
  }
  async function walk(path,u8,depth){
   const low=path.toLowerCase();
-  if(low.endsWith('.docx'))return addDocx(path,u8);
+  if(low.endsWith('.docx')||low.endsWith('.pdf'))return addDocx(path,u8);
   if(low.endsWith('.zip')&&depth<2){let z;try{z=readZip(u8)}catch{skipped.push([path,'not a valid zip']);return}
    for(const en of z.entries){const nm=en.name;if(nm.endsWith('/')||/(^|\/)(__MACOSX|\.)/.test(nm)||/(^|\/)~\$/.test(nm))continue;
     const l=nm.toLowerCase();
-    if(l.endsWith('.docx')||l.endsWith('.zip')){try{await walk(nm,await extract(z,en),depth+1)}catch{skipped.push([nm,'could not be opened'])}}
-    else skipped.push([nm,l.endsWith('.pdf')?'PDF: save it as .docx first (PDFs cannot be read reliably)':'not a Word scheme'])}
+    if(l.endsWith('.docx')||l.endsWith('.pdf')||l.endsWith('.zip')){try{await walk(nm,await extract(z,en),depth+1)}catch{skipped.push([nm,'could not be opened'])}}
+    else skipped.push([nm,'not a Word or PDF scheme'])}
    return}
-  skipped.push([path,'not a .zip or .docx file']);
+  skipped.push([path,'not a .zip, .docx or .pdf file']);
  }
  try{for(const f of files){$('#readMsg').textContent='Reading '+f.name+'…';await walk(f.name,new Uint8Array(await f.arrayBuffer()),0)}}catch(e){$('#readMsg').textContent=e.message;return}
  // drop copies with identical lessons
@@ -101,12 +85,15 @@ async function handleFiles(files){
  renderReview();
 }
 
+const srcNote=i=>{const p=[];if(i.src&&i.src.grade)p.push('class: '+i.src.grade);if(i.src&&i.src.subject)p.push('subject: '+i.src.subject);if(i.src&&i.src.term)p.push('term: '+i.src.term);return p.length?' · read from '+[...new Set(p.map(x=>x.split(': ')[1]))].join(' / ')+' ('+p.map(x=>x.split(': ')[0]).join(', ')+')':''};
+const ready=i=>i.rows.length>=12&&!!i.grade&&!!i.subject&&!!i.term;
+function setSel(fn){items.forEach(i=>i.include=fn(i));renderReview()}
 function renderReview(){
  const card=$('#reviewCard');if(!items.length&&!skipped.length){card.classList.add('hidden');return}
  card.classList.remove('hidden');
  const sel=items.filter(i=>i.include).length;
  $('#reviewSum').textContent=`${items.length} scheme${items.length===1?'':'s'} read · ${sel} ticked to add. Fix any curriculum, class, learning area, term or edition that was guessed wrongly.`;
- $('#reviewT').innerHTML=`<tr><th></th><th>File</th><th>Curriculum</th><th>Class / grade</th><th>Learning area</th><th>Term</th><th>Edition</th><th>Lessons</th></tr>`+items.map(i=>`<tr data-id="${i.id}"><td><input type="checkbox" class="inc" ${i.include?'checked':''} aria-label="Add this scheme"></td><td class="fn" title="${esc(i.path)}">${esc(i.path.split('/').pop())}${i.note?`<small class="warn">${esc(i.note)}</small>`:''}</td><td>${currCell(i.curriculum,'c')}</td><td>${gradeCell(i.curriculum,i.grade,'g')}</td><td><input class="s" list="subjList" value="${esc(i.subject)}" maxlength="80"></td><td><select class="t"><option value="">–</option>${['Term 1','Term 2','Term 3'].map(t=>`<option${t===i.term?' selected':''}>${t}</option>`).join('')}</select></td><td><input class="l" value="${esc(i.label)}" maxlength="60" placeholder="e.g. Klb · 2025"></td><td class="n">${i.rows.length}</td></tr>`).join('');
+ $('#reviewT').innerHTML=`<tr><th><input type="checkbox" id="incAll" aria-label="Select all" ${items.length&&items.every(i=>i.include)?'checked':''}></th><th>File</th><th>Curriculum</th><th>Class / grade</th><th>Learning area</th><th>Term</th><th>Edition</th><th>Lessons</th></tr>`+items.map(i=>`<tr data-id="${i.id}"><td><input type="checkbox" class="inc" ${i.include?'checked':''} aria-label="Add this scheme"></td><td class="fn" title="${esc(i.path)}">${esc(i.path.split('/').pop())}${i.note?`<small class="warn">${esc(i.note)}</small>`:''}<small class="muted">${i.kind}${srcNote(i)}</small></td><td>${currCell(i.curriculum,'c')}</td><td>${gradeCell(i.curriculum,i.grade,'g')}</td><td><input class="s" list="subjList" value="${esc(i.subject)}" maxlength="80"></td><td><select class="t"><option value="">–</option>${['Term 1','Term 2','Term 3'].map(t=>`<option${t===i.term?' selected':''}>${t}</option>`).join('')}</select></td><td><input class="l" value="${esc(i.label)}" maxlength="60" placeholder="e.g. Klb · 2025"></td><td class="n">${i.rows.length}</td></tr>`).join('');
  const sk=$('#skipBox');if(skipped.length){sk.classList.remove('hidden');sk.innerHTML=`<b>${skipped.length} file${skipped.length===1?'':'s'} left out</b><ul>${skipped.slice(0,40).map(([n,w])=>`<li>${esc(n.split('/').pop())} <small>${esc(w)}</small></li>`).join('')}${skipped.length>40?`<li>…and ${skipped.length-40} more</li>`:''}</ul>`}else sk.classList.add('hidden');
 }
 $('#reviewT').addEventListener('input',e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const it=items.find(x=>x.id==tr.dataset.id);if(!it)return;
@@ -115,6 +102,10 @@ $('#reviewT').addEventListener('input',e=>{const tr=e.target.closest('tr[data-id
  if(e.target.classList.contains('inc'))it.include=e.target.checked;
  if(it.grade&&it.subject&&it.term&&it.note==='Fill in the missing details'){it.note='';tr.querySelector('.warn')?.remove()}
  const sel=items.filter(i=>i.include).length;$('#reviewSum').textContent=`${items.length} scheme${items.length===1?'':'s'} read · ${sel} ticked to add. Fix any curriculum, class, learning area, term or edition that was guessed wrongly.`});
+$('#reviewT').addEventListener('change',e=>{if(e.target.id==='incAll')setSel(()=>e.target.checked)});
+$('#selAll').onclick=()=>setSel(()=>true);$('#selNone').onclick=()=>setSel(()=>false);$('#selReady').onclick=()=>setSel(ready);
+$('#aiBtn').onclick=async()=>{const todo=items.filter(i=>!i.grade||!i.subject||!i.term);if(!todo.length){$('#addMsg').textContent='Every scheme already has its details.';return}$('#aiBtn').disabled=true;let n=0;
+ try{for(const i of todo){$('#addMsg').textContent=`Asking the AI… ${n+1} of ${todo.length}`;try{const d=await api('/admin/identify',{method:'POST',body:JSON.stringify({head:i.head||'',name:i.path.split('/').pop()})});if(!i.grade&&d.grade){i.curriculum=d.curriculum;i.grade=gradeFits(i.curriculum,d.grade)?d.grade:''}if(!i.subject&&d.subject)i.subject=d.subject;if(!i.term&&d.term)i.term=d.term;if(ready(i))i.note='';n++}catch(e){$('#addMsg').textContent=e.message;break}}}finally{$('#aiBtn').disabled=false}renderReview();if(n)$('#addMsg').textContent=`The AI filled in details for ${n} scheme${n===1?'':'s'}. Please check them.`};
 $('#clearBtn').onclick=()=>{items=[];skipped=[];$('#fileIn').value='';$('#readMsg').textContent='';$('#addMsg').textContent='';renderReview()};
 $('#addBtn').onclick=async()=>{
  const pick=items.filter(i=>i.include);if(!pick.length){$('#addMsg').textContent='Tick at least one scheme.';return}
@@ -124,7 +115,7 @@ $('#addBtn').onclick=async()=>{
   let chunk=[],size=0;const flush=async()=>{if(!chunk.length)return;const r=await api('/admin/library',{method:'POST',body:JSON.stringify({entries:chunk})});done+=r.added.length;rej+=r.rejected.length;chunk=[];size=0;$('#addMsg').textContent=`Added ${done} of ${pick.length}…`};
   for(const i of pick){const e={name:i.path.split('/').pop(),curriculum:i.curriculum,grade:i.grade,subject:i.subject.trim(),term:i.term,label:i.label.trim(),rows:i.rows};const sz=JSON.stringify(e).length;if(chunk.length>=30||(size+sz>3e6&&chunk.length))await flush();chunk.push(e);size+=sz}
   await flush();
-  $('#addMsg').textContent=`Added ${done} scheme${done===1?'':'s'}${rej?` · ${rej} could not be added`:''}.`;toast(`${done} scheme${done===1?'':'s'} added to the library`);
+  $('#addMsg').textContent=`Added ${done} scheme${done===1?'':'s'}${rej?` · ${rej} could not be added`:''}.`;loadStats();toast(`${done} scheme${done===1?'':'s'} added to the library`);
   items=items.filter(i=>!i.include);renderReview();$('#fileIn').value='';await loadAll();
  }catch(e){$('#addMsg').textContent=e.message}
  $('#addBtn').disabled=false;
@@ -166,6 +157,13 @@ $('#exBtn').onclick=async()=>{
  b.disabled=false;
 };
 
+// ---------- teachers: numbers and password reset ----------
+async function loadStats(){try{const d=await api('/admin/stats');$('#stats').textContent=`${d.users} teacher account${d.users===1?'':'s'} (${d.newThisWeek} new this week) · ${d.history} saved-file records · ${d.library} schemes added by you`}catch{}}
+async function searchUsers(){try{const d=await api('/admin/users?q='+encodeURIComponent($('#uq').value.trim()));$('#userT').innerHTML=d.users.length?'<tr><th>Email</th><th>Name</th><th>School</th><th>Joined</th><th></th></tr>'+d.users.map(u=>`<tr data-e="${esc(u.email)}"><td>${esc(u.email)}</td><td>${esc(u.name)}</td><td>${esc(u.school)}</td><td>${esc((u.created_at||'').slice(0,10))}</td><td class="act"><button type="button" class="secondary rp">Reset password</button></td></tr>`).join(''):'<tr><td>No teachers found.</td></tr>'}catch(e){$('#userT').innerHTML='<tr><td>'+esc(e.message)+'</td></tr>'}}
+$('#uSearch').onclick=searchUsers;$('#uq').addEventListener('keydown',e=>{if(e.key==='Enter')searchUsers()});
+$('#userT').addEventListener('click',async e=>{if(!e.target.classList.contains('rp'))return;const tr=e.target.closest('tr[data-e]'),em=tr.dataset.e;
+ if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Really reset?';setTimeout(()=>{if(e.target.isConnected){delete e.target.dataset.sure;e.target.textContent='Reset password'}},4000);return}
+ try{const d=await api('/admin/reset-password',{method:'POST',body:JSON.stringify({email:em})});$('#resetOut').innerHTML=`New temporary password for <b>${esc(d.email)}</b>: <code style="font-size:16px">${esc(d.temporary_password)}</code><br><small class="muted">Give it to the teacher privately (for example by WhatsApp). It is shown only once. They are signed out everywhere and can change it in their profile later.</small>`}catch(err){toast(err.message)}});
 // ---------- drop zone + start ----------
 const drop=$('#drop');
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
@@ -178,7 +176,7 @@ $('#fileIn').addEventListener('change',e=>{if(e.target.files.length)handleFiles(
   const me=await api('/auth/me');if(!me.user){g.innerHTML='<h2>Please sign in first</h2><p class="muted">Sign in to the app with your administrator account, then come back to this page.</p><a class="primary" href="/" style="display:inline-block;text-decoration:none">Go to sign in</a>';return}
   const a=await api('/admin/me');
   if(!a.admin){g.innerHTML=`<h2>This account is not an administrator</h2><p class="muted">You are signed in as <b>${esc(a.email)}</b>. To allow it, put this email in <code>ADMIN_EMAILS</code> in <code>wrangler.toml</code> and deploy again.</p><a class="secondary" href="/" style="display:inline-block;text-decoration:none">Back to the app</a>`;return}
-  g.classList.add('hidden');$('#adminApp').classList.remove('hidden');await loadAll();
+  g.classList.add('hidden');$('#adminApp').classList.remove('hidden');await loadAll();loadStats();searchUsers();
  }catch(e){msg.textContent=e.message}
 })();
 })();

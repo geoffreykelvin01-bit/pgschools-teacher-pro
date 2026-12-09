@@ -1,6 +1,6 @@
-const CACHE='pg-teacher-pro-v6',API='pg-teacher-pro-api';
-const CORE=['/','/styles.css','/app.js','/docx.js','/render.js','/scheme.js','/termplan.js','/quick.js','/more.js','/theme.js','/manifest.webmanifest','/assets/teacher-pro-logo.png'];
-const OFFLINE_API=/^\/api\/(quick\/(lessons|record|tracks|day)|library\/extra|settings|assessments|auth\/me|profile)/;
+const CACHE='pg-teacher-pro-v7',API='pg-teacher-pro-api';
+const CORE=['/','/styles.css','/app.js','/docx.js','/pdfout.js','/store.js','/files.js','/render.js','/scheme.js','/schemeio.js','/lessons.js','/quick.js','/termplan.js','/more.js','/device.js','/theme.js','/vendor/jspdf.umd.min.js','/vendor/jspdf.plugin.autotable.min.js','/vendor/pgfont.js','/manifest.webmanifest','/assets/teacher-pro-logo.png'];
+const OFFLINE_API=/^\/api\/(library\/extra|settings|auth\/me|profile|history)/;
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE&&k!==API).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

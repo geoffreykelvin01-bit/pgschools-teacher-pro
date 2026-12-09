@@ -1,1 +1,14 @@
-{"name":"pgschools-teacher-pro","private":true,"type":"module","scripts":{"dev":"wrangler dev","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4"}}
+{
+ "name": "pgschools-teacher-pro",
+ "private": true,
+ "type": "module",
+ "scripts": {
+  "dev": "wrangler dev",
+  "deploy": "wrangler deploy"
+ },
+ "devDependencies": {
+  "wrangler": "^4"
+ },
+ "version": "1.0.0",
+ "author": "Mr. Geoffrey <geoffreykelvin01@gmail.com>"
+}

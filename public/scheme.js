@@ -29,9 +29,15 @@ function grid(tr){
 const num=t=>{const m=String(t||'').match(/\d+/);return m?parseInt(m[0]):0};
 function parseXml(xml){
  const doc=new DOMParser().parseFromString(xml,'application/xml');
- const body=doc.getElementsByTagNameNS(W,'body')[0];if(!body)return {rows:[],meta:{}};
+ const body=doc.getElementsByTagNameNS(W,'body')[0];if(!body)return {rows:[],meta:{},head:''};
  const tables=[...body.children].filter(c=>c.localName==='tbl');
  const meta={};let colField=null,width=0;const rows=[];let carry={week:0,strand:'',sub:''};
+ let head='';{const ptx=p=>{let t='';for(const n of p.getElementsByTagNameNS(W,'*')){if(n.localName==='t')t+=n.textContent;else if(n.localName==='tab')t+=' '}return t.replace(/\s+/g,' ').trim()};
+  for(const node of body.children){if(head.length>1800)break;
+   if(node.localName==='p'){const t=ptx(node);if(t)head+=t+'\n'}
+   else if(node.localName==='tbl'){const trs0=[...node.children].filter(c=>c.localName==='tr');let isS=false;
+    for(let i=0;i<Math.min(trs0.length,4)&&!isS;i++){const fs=new Set(grid(trs0[i]).map(c=>fieldOf(c.text)).filter(Boolean));if(fs.size>=4&&(fs.has('slo')||fs.has('sub')||fs.has('exp')))isS=true}
+    if(isS)break;for(const tr of trs0.slice(0,6)){const t=grid(tr).map(c=>c.text.replace(/\s+/g,' ')).filter(Boolean).join(' | ');if(t)head+=t+'\n'}}}}
  const widthOf=g=>g.length?g[g.length-1].col+g[g.length-1].span:0;
  for(const tbl of tables){
   const trs=[...tbl.children].filter(c=>c.localName==='tr');if(!trs.length)continue;
@@ -54,7 +60,7 @@ function parseXml(xml){
    rows.push({week:carry.week||(rows.length?rows.at(-1).week:1),lesson:ls,strand:carry.strand,sub_strand:carry.sub,slo,kiq:rec.kiq||'',exp,res:rec.res||'',ass:rec.ass||''});
   }
  }
- return {rows,meta};
+ return {rows,meta,head};
 }
 async function parseDocx(file){return parseXml(await PGR.docxXml(file))}
 
