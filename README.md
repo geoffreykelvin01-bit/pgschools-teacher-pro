@@ -1,6 +1,6 @@
 # PGSchools Teacher Pro 1.0.0
 
-Lesson plans and records of work for teachers, built on Cloudflare Workers + D1 + R2 as an installable web app (PWA).
+Lesson plans and records of work for teachers, built on Cloudflare Workers + D1 as an installable web app (PWA).
 
 Developer: **Mr. Geoffrey** · geoffreykelvin01@gmail.com · 0746 747 806
 
@@ -20,7 +20,7 @@ Developer: **Mr. Geoffrey** · geoffreykelvin01@gmail.com · 0746 747 806
 | The teacher's phone (IndexedDB) | lesson plans, remarks, class settings, uploaded schemes | about 50 KB per term and class |
 | The teacher's phone (files) | PDF/Word files the teacher saves | not online |
 | D1 (server) | account, profile, calendar/timetable, `history` (title, class, file name, date; newest 100 per teacher) | a few KB per teacher |
-| R2 (server) | schemes added by the administrator (shared by all teachers) | small |
+| D1 table library_store | schemes added by the administrator (shared by all teachers) | small |
 
 A web page cannot silently write to any folder on a phone. On desktop Chrome/Edge the teacher can choose a folder once. On most phones the file goes to the **Downloads** folder (the file name says what it is), and **Share** sends it to WhatsApp, Drive or Files.
 
@@ -28,7 +28,7 @@ A web page cannot silently write to any folder on a phone. On desktop Chrome/Edg
 Assessments (and learner names/marks), learner notes, worksheets and quizzes, class registers, share links, the pasted "curriculum sources" library, and all server storage of lesson content.
 
 ## Deploy
-1. Create the D1 database `pgschools-teacher-pro`; put its id in `wrangler.toml`. Create the R2 bucket `pgschools-teacher-pro-files`.
+1. Create the D1 database `pgschools-teacher-pro`; put its id in `wrangler.toml`. Run `migrations/0010_library_store.sql` once in the D1 Console.
 2. Apply the migrations in order (`npx wrangler d1 execute pgschools-teacher-pro --remote --file=migrations/<file>`): 0001 to 0007 for a new database, then **0008_lean_storage.sql**.
 3. Set `ADMIN_EMAILS` in `wrangler.toml` (your sign-in email). Set the AI key: `npx wrangler secret put GEMINI_API_KEY`.
 4. `npm install`, `npm run dev` to test, `npm run deploy` to publish.

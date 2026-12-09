@@ -308,11 +308,14 @@ Rules: stay strictly within this lesson's outcomes and the grade level; use Keny
  return null;
 }
 
-// ---- shared library: schemes added by the administrator (stored in R2, merged with the built-in files in the browser)
-const LIB_INDEX='library-extra/index.json',libKey=id=>'library-extra/s/'+id+'.json';
+// ---- shared library: schemes added by the administrator (stored in D1 table library_store, merged with the built-in files in the browser)
+const LIB_INDEX='index',libKey=id=>'s:'+id;
 const isAdmin=(env,user)=>String(env.ADMIN_EMAILS||'').toLowerCase().split(/[\s,;]+/).filter(Boolean).includes(String(user.email||'').toLowerCase());
-async function readLibIndex(env){try{const o=await env.FILES.get(LIB_INDEX);return o?await o.json():[]}catch{return[]}}
-const writeLibIndex=(env,idx)=>env.FILES.put(LIB_INDEX,JSON.stringify(idx),{httpMetadata:{contentType:'application/json'}});
+async function libGet(env,k){const r=await env.DB.prepare('SELECT value FROM library_store WHERE k=?').bind(k).first();return r?JSON.parse(r.value):null}
+const libPut=(env,k,v)=>env.DB.prepare('INSERT INTO library_store(k,value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP').bind(k,JSON.stringify(v)).run();
+const libDel=(env,k)=>env.DB.prepare('DELETE FROM library_store WHERE k=?').bind(k).run();
+async function readLibIndex(env){try{return (await libGet(env,LIB_INDEX))||[]}catch{return[]}}
+const writeLibIndex=(env,idx)=>libPut(env,LIB_INDEX,idx);
 const clip=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim().slice(0,n);
 const CURRICULA=['CBC','8-4-4','Other'];
 const GRADE_RX={'CBC':/^(PP[12]|Grade ([1-9]|1[0-2]))$/,'8-4-4':/^(Standard [1-8]|Form [1-4])$/,'Other':/^[^\n]{1,30}$/};
@@ -322,8 +325,9 @@ function cleanRows(rows){return (Array.isArray(rows)?rows:[]).slice(0,500).map(r
 async function libraryRoutes(req,env,user,path,method){
  if(path==='/api/library/extra'&&method==='GET')return json(await readLibIndex(env));
  let m=path.match(/^\/api\/library\/extra\/(x[\w-]+)$/);
- if(m&&method==='GET'){const o=await env.FILES.get(libKey(m[1]));if(!o)return json({error:'Scheme not found.'},404);return json(await o.json())}
+ if(m&&method==='GET'){const o=await libGet(env,libKey(m[1]));if(!o)return json({error:'Scheme not found.'},404);return json(o)}
  if(!path.startsWith('/api/admin/'))return null;
+ if(path!=='/api/admin/me'){try{await env.DB.prepare('SELECT 1 FROM library_store LIMIT 1').first()}catch{return json({error:'Storage table is missing. In Cloudflare open D1, then pgschools-teacher-pro, then Console, and run the 0010_library_store.sql file once.'},500)}}
  if(path==='/api/admin/me')return json({admin:isAdmin(env,user),email:user.email});
  if(!isAdmin(env,user))return json({error:'This account is not an administrator. Add its email to ADMIN_EMAILS in wrangler.toml and redeploy.'},403);
  if(path==='/api/admin/identify'&&method==='POST'){
@@ -344,14 +348,14 @@ async function libraryRoutes(req,env,user,path,method){
    const curriculum=curOf(e.curriculum),grade=clip(e.grade,30),subject=clip(e.subject,80),term=clip(e.term,10),label=clip(e.label,60),rows=cleanRows(e.rows);
    if(!gradeOk(curriculum,grade)||!subject||!/^Term [123]$/.test(term)||rows.length<1){rejected.push(clip(e.name||subject||'entry',80));continue}
    const id='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-   await env.FILES.put(libKey(id),JSON.stringify(rows),{httpMetadata:{contentType:'application/json'}});
+   await libPut(env,libKey(id),rows);
    const entry={id,curriculum,grade,subject,term,label,n:rows.length,x:1,added:new Date().toISOString().slice(0,10)};idx.push(entry);added.push(entry);
   }
   if(added.length)await writeLibIndex(env,idx);
   return json({added,rejected,total:idx.length});
  }
  m=path.match(/^\/api\/admin\/library\/(x[\w-]+)$/);
- if(m&&method==='DELETE'){const idx=await readLibIndex(env);const next=idx.filter(e=>e.id!==m[1]);if(next.length===idx.length)return json({error:'Scheme not found.'},404);await env.FILES.delete(libKey(m[1]));await writeLibIndex(env,next);return json({ok:true})}
+ if(m&&method==='DELETE'){const idx=await readLibIndex(env);const next=idx.filter(e=>e.id!==m[1]);if(next.length===idx.length)return json({error:'Scheme not found.'},404);await libDel(env,libKey(m[1]));await writeLibIndex(env,next);return json({ok:true})}
  if(m&&method==='PATCH'){const b=await body(req)||{};const idx=await readLibIndex(env);const e=idx.find(x=>x.id===m[1]);if(!e)return json({error:'Scheme not found.'},404);
   const curriculum=curOf(b.curriculum??e.curriculum),grade=clip(b.grade??e.grade,30),subject=clip(b.subject??e.subject,80),term=clip(b.term??e.term,10),label=clip(b.label??e.label,60);
   if(!gradeOk(curriculum,grade)||!subject||!/^Term [123]$/.test(term))return json({error:'Check the curriculum, class/grade, learning area and term.'},400);

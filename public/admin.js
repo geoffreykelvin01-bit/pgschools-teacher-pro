@@ -81,21 +81,26 @@ async function handleFiles(files){
  const seen=new Map();
  for(const j of jobs){const h=await hash(JSON.stringify(j.rows));if(seen.has(h)){skipped.push([j.path,'same lessons as '+seen.get(h).split('/').pop()]);continue}seen.set(h,j.path);items.push(j)}
  PGSIO.propagate(items,gradeFits);
- // labels: edition from publisher + year; avoid clashes with the library and with each other
- const used=new Map();for(const e of libIdx){const k=nameKey(curOf(e),e.grade,e.subject,e.term,e.label);used.set(k,1)}
- for(const it of items){
-  const yr=(it.path.match(/20\d\d/)||[''])[0]||'';const base=[it.pubs.join(', '),yr].filter(Boolean).join(' · ');
-  let label=base,k=nameKey(it.curriculum,it.grade,it.subject,it.term,label),v=1;
-  while(used.has(k)&&it.grade&&it.subject&&it.term){v++;label=(base?base+' · ':'')+'v'+v;k=nameKey(it.curriculum,it.grade,it.subject,it.term,label)}
-  used.set(k,1);it.label=label;it.id=++uid;
-  it.include=it.rows.length>=12&&!!it.grade&&!!it.subject&&!!it.term;
-  it.note=noteOf(it);
- }
+ assignLabels();
+ for(const it of items){it.id=++uid;it.include=it.rows.length>=12&&!!it.grade&&!!it.subject&&!!it.term;it.note=noteOf(it)}
  $('#readMsg').textContent=items.length?'':'No Word schemes were found in what you chose.';
  renderReview();
  if(items.length&&$('#autoAI')&&$('#autoAI').checked)await runAI(true);
 }
 const noteOf=i=>i.rows.length<12?(i.rows.length?`Only ${i.rows.length} lessons were read: check the file before adding`:'No lessons could be read from this file: open it and check its table'):(!i.grade||!i.subject||!i.term?'Fill in the missing details':'');
+
+// edition = publisher + year, read from the path and the top of the document; the year defaults to the current one. Clashes get v2, v3...
+function assignLabels(){
+ const used=new Map();for(const e of libIdx){used.set(nameKey(curOf(e),e.grade,e.subject,e.term,e.label),1)}
+ for(const it of items){
+  if(it.labelEdited)continue;
+  const ctx=it.path+' '+String(it.head||'').slice(0,600),yr=(ctx.match(/\b(20\d\d)\b/)||[''])[1]||String(new Date().getFullYear());
+  const base=[PGSIO.pubs(ctx).join(', '),yr].filter(Boolean).join(' · ');
+  let label=base,k=nameKey(it.curriculum,it.grade,it.subject,it.term,label),v=1;
+  while(used.has(k)&&it.grade&&it.subject&&it.term){v++;label=base+' · v'+v;k=nameKey(it.curriculum,it.grade,it.subject,it.term,label)}
+  used.set(k,1);it.label=label;
+ }
+}
 
 const srcNote=i=>{const p=[];if(i.src&&i.src.grade)p.push('class: '+i.src.grade);if(i.src&&i.src.subject)p.push('subject: '+i.src.subject);if(i.src&&i.src.term)p.push('term: '+i.src.term);return p.length?' · read from '+[...new Set(p.map(x=>x.split(': ')[1]))].join(' / ')+' ('+p.map(x=>x.split(': ')[0]).join(', ')+')':''};
 const ready=i=>i.rows.length>=12&&!!i.grade&&!!i.subject&&!!i.term;
@@ -110,7 +115,7 @@ function renderReview(){
 }
 $('#reviewT').addEventListener('input',e=>{const tr=e.target.closest('tr[data-id]');if(!tr)return;const it=items.find(x=>x.id==tr.dataset.id);if(!it)return;
  if(e.target.classList.contains('c')){it.curriculum=e.target.value;if(!gradeFits(it.curriculum,it.grade))it.grade='';it.include=it.include&&!!it.grade;renderReview();return}
- if(e.target.classList.contains('g'))it.grade=e.target.value;if(e.target.classList.contains('s'))it.subject=e.target.value;if(e.target.classList.contains('t'))it.term=e.target.value;if(e.target.classList.contains('l'))it.label=e.target.value;
+ if(e.target.classList.contains('g'))it.grade=e.target.value;if(e.target.classList.contains('s'))it.subject=e.target.value;if(e.target.classList.contains('t'))it.term=e.target.value;if(e.target.classList.contains('l')){it.label=e.target.value;it.labelEdited=true}
  if(e.target.classList.contains('inc'))it.include=e.target.checked;
  if(it.grade&&it.subject&&it.term&&it.note==='Fill in the missing details'){it.note='';tr.querySelector('.warn')?.remove()}
  const sel=items.filter(i=>i.include).length;$('#reviewSum').textContent=`${items.length} scheme${items.length===1?'':'s'} read · ${sel} ticked to add. Fix any curriculum, class, learning area, term or edition that was guessed wrongly.`});
@@ -132,7 +137,7 @@ async function runAI(auto){
    done+=part.length;
   }
  }finally{$('#aiBtn').disabled=false}
- renderReview();
+ assignLabels();renderReview();
  if(n)$('#addMsg').textContent=`The AI filled in details for ${n} scheme${n===1?'':'s'}. Please glance over them.`;
 }
 $('#aiBtn').onclick=()=>runAI(false);
@@ -143,7 +148,7 @@ $('#addBtn').onclick=async()=>{
  $('#addBtn').disabled=true;let done=0,rej=0;
  try{
   let chunk=[],size=0;const flush=async()=>{if(!chunk.length)return;const r=await api('/admin/library',{method:'POST',body:JSON.stringify({entries:chunk})});done+=r.added.length;rej+=r.rejected.length;chunk=[];size=0;$('#addMsg').textContent=`Added ${done} of ${pick.length}…`};
-  for(const i of pick){const e={name:i.path.split('/').pop(),curriculum:i.curriculum,grade:i.grade,subject:i.subject.trim(),term:i.term,label:i.label.trim(),rows:i.rows};const sz=JSON.stringify(e).length;if(chunk.length>=30||(size+sz>3e6&&chunk.length))await flush();chunk.push(e);size+=sz}
+  for(const i of pick){const e={name:i.path.split('/').pop(),curriculum:i.curriculum,grade:i.grade,subject:i.subject.trim(),term:i.term,label:i.label.trim(),rows:i.rows};const sz=JSON.stringify(e).length;if(chunk.length>=20||(size+sz>3e6&&chunk.length))await flush();chunk.push(e);size+=sz}
   await flush();
   $('#addMsg').textContent=`Added ${done} scheme${done===1?'':'s'}${rej?` · ${rej} could not be added`:''}.`;loadStats();toast(`${done} scheme${done===1?'':'s'} added to the library`);
   items=items.filter(i=>!i.include);renderReview();$('#fileIn').value='';await loadAll();
