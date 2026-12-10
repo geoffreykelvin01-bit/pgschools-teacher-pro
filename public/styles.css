@@ -88,3 +88,8 @@
 .banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff7e6;border-bottom:1px solid #f3d9a4;padding:10px 16px;color:#6b4a06}.banner span{flex:1 1 220px}
 
 .tt-join{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.code{letter-spacing:.18em;font-size:1.1rem;background:#eef3fb;border-radius:6px;padding:2px 8px}
+
+/* ink saver preview and layout controls */
+.ql-mono .ql-head b,.ql-mono h3{color:inherit}.ql-mono .ql-t th,.ql-mono .ql-t td{border-color:#555}.ql-mono .ql-t th.sect,.ql-mono .ql-t th{background:none}
+.lpf-h{margin:4px 0 10px}
+.adm-t .tsc{white-space:nowrap}

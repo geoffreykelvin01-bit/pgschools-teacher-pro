@@ -21,7 +21,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pretty=k=>k.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
 function docModel(d){
  const t=TYPES.find(x=>x[0]===d.type),p=profile||{},rows=Object.entries(d.content).filter(([k,v])=>v).map(([k,v])=>[{t:pretty(k),b:true,fill:'F1F5FA'},{t:String(v)}]);
- return {title:String(d.title||t[1]).toUpperCase(),header:[(p.school_name||'SCHOOL NAME').toUpperCase(),[d.class_name,d.subject,d.term].filter(Boolean).join(' | ')||t[1],'Teacher: '+(p.full_name||'-')+' | '+d.curriculum],tables:[{cols:[26,74],rows:rows.length?rows:[[{t:'Content',b:true},{t:''}]]}],file:(t[1]+' '+(d.class_name||'')+' '+(d.subject||'')).trim()};
+ return {title:String(d.title||t[1]).toUpperCase(),header:[(p.school_name||'SCHOOL NAME').toUpperCase(),[d.class_name,d.subject,d.term].filter(Boolean).join(' | ')||t[1],PGSD.teacherLine(p)+' | '+d.curriculum],tables:[{cols:[26,74],rows:rows.length?rows:[[{t:'Content',b:true},{t:''}]]}],file:(t[1]+' '+(d.class_name||'')+' '+(d.subject||'')).trim()};
 }
 $('#refFile').onchange=async e=>{const f=e.target.files[0];refText='';if(!f){$('#refMsg').textContent='';return}$('#refMsg').textContent='Reading the file…';try{refText=await PGSIO.readText(f);$('#refMsg').textContent=refText.length>50?`Read ${refText.length} characters. It will be used for the next AI draft only.`:'Very little text was found. Scanned PDFs (photos) cannot be read.'}catch(err){$('#refMsg').textContent=err.message}};
 $('#generateAiBtn').onclick=async()=>{
@@ -41,6 +41,14 @@ async function loadAll(){
  try{const u=await PGStore.usage();$('#classCount').textContent=u.classes;$('#lessonCount').textContent=u.lessons}catch{}
  if(window.PGH)PGH.render();
 }
-function fillProfile(){const f=$('#profileForm');for(const k of ['full_name','school_name','country','curriculum','level','academic_year'])f.elements[k].value=profile[k]|| (k==='curriculum'?'CBC/CBE':'');f.elements.subjects.value=JSON.parse(profile.subjects_json||'[]').join(', ');f.elements.classes.value=JSON.parse(profile.classes_json||'[]').join(', ')}
+function fillProfile(){const f=$('#profileForm');for(const k of ['full_name','school_name','tsc_number','country','curriculum','level','academic_year'])f.elements[k].value=profile[k]|| (k==='curriculum'?'CBC/CBE':'');f.elements.subjects.value=JSON.parse(profile.subjects_json||'[]').join(', ');f.elements.classes.value=JSON.parse(profile.classes_json||'[]').join(', ')}
 $('#profileForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.currentTarget),b=Object.fromEntries(f);b.subjects=b.subjects.split(',').map(x=>x.trim()).filter(Boolean);b.classes=b.classes.split(',').map(x=>x.trim()).filter(Boolean);try{await api('/profile',{method:'PUT',body:JSON.stringify(b)});$('#profileMessage').textContent='Profile saved.';profile={...profile,...b,subjects_json:JSON.stringify(b.subjects),classes_json:JSON.stringify(b.classes)};$('#welcomeTitle').textContent=b.full_name?'Welcome back, '+b.full_name.split(' ')[0]+'.':'Welcome back, teacher.';toast('Profile updated')}catch(e){$('#profileMessage').textContent=e.message}};
 (async()=>{try{const d=await api('/auth/me');if(d.user){currentUser=d.user;showApp()}else showAuth()}catch{showAuth()}})();
+
+/* forgot password: answer the recovery question, then choose a new password */
+(()=>{const $=s=>document.querySelector(s),show=on=>{$('#resetForm').classList.toggle('hidden',!on);$('#authForm').classList.toggle('hidden',on);document.querySelector('.tabs').classList.toggle('hidden',on)};
+$('#forgotLink').onclick=e=>{e.preventDefault();show(true)};$('#rqBack').onclick=e=>{e.preventDefault();show(false)};
+$('#rqBtn').onclick=async()=>{const em=$('#resetForm input[name=email]').value.trim();$('#rqMsg').textContent='';if(!em){$('#rqMsg').textContent='Type your email first.';return}
+ try{const d=await api('/auth/recovery-question',{method:'POST',body:JSON.stringify({email:em})});$('#rqText').textContent='Question: '+d.question;['#rqAns','#rqPw','#rqGo'].forEach(x=>$(x).classList.remove('hidden'))}catch(err){$('#rqText').textContent='';$('#rqMsg').textContent=err.message}};
+$('#resetForm').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.currentTarget));$('#rqMsg').textContent='';
+ try{await api('/auth/reset',{method:'POST',body:JSON.stringify(f)});show(false);$('#authMessage').textContent='Password changed. Sign in with your new password.';setAuth('login')}catch(err){$('#rqMsg').textContent=err.message}}})();

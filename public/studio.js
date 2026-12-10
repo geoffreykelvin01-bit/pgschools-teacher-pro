@@ -61,15 +61,12 @@ const noClass=(host)=>{host.innerHTML='<div class="empty-card"><b>No lesson plan
 const lessonModels=(ls,p,file)=>{const ms=ls.map(l=>R.lessonModel(l,p));if(ms.length)ms[0].file=file;return ms};
 function recModel(c,s,tr,ls,pd){const m=R.recordModel({track:{term:tr&&tr.term,learners:tr&&tr.learners},rows:L.recordRows(ls)},c,s,P());
  m.title=({day:'DAILY',week:'WEEKLY',month:'MONTHLY',term:'TERMLY'})[pd.kind]+' RECORDS OF WORK';if(pd.kind!=='term')m.header.push('Period: '+pd.label);m.file=`Records of work ${c} ${s} - ${pd.file}`;return m}
-function schemeModel(tr,c,s){const p=P(),H=t=>({t,b:true,fill:'F1F5FA'});
- const rows=[['Wk','Ls','Strand','Sub-strand / topic','Specific learning outcomes','Learning experiences','Key inquiry questions','Resources','Assessment','Remarks'].map(H)];
- (tr.rows||[]).forEach(r=>rows.push([{t:String(r.week||'')},{t:String(r.lesson||'')},{t:ln(r.strand).join(' ')},{t:ln(r.sub_strand).join(' ')},{t:(S.sloLines(r.slo)||[]).join('\n'),bul:1},{t:ln(r.exp).join('\n'),bul:1},{t:ln(r.kiq).join('\n'),bul:1},{t:ln(r.res).join('\n'),bul:1},{t:ln(r.ass).join('\n'),bul:1},{t:''}]));
- return {title:'SCHEME OF WORK',landscape:true,compact:true,header:[(p.school_name||'SCHOOL NAME').toUpperCase(),`${c} | ${s}${tr.term?' | '+tr.term:''}`,`Teacher: ${p.full_name||'-'}${tr.learners?' | No. of learners: '+tr.learners:''}`],tables:[{cols:[3.5,3.5,9,12,19,20,12,10,8,6],rows}],file:`Scheme of work ${c} ${s}${tr.term?' '+tr.term:''}`,...R.brand(p)}}
+function schemeModel(tr,c,s){return PGSD.schemeModel(tr.rows,{c,s,term:tr.term,learners:tr.learners,p:P(),year:tr.term_start?String(tr.term_start).slice(0,4):'',extra:R.brand(P())})}
 const meta=(kind,c,s,term,count,title)=>({kind,title,class_name:c,subject:s,term:term||'',count:count||1});
 
 
 function coverModel(kind,pd,groups){const p=P(),H=t=>({t,b:true,fill:'F1F5FA'});
- return {title:kind==='plans'?'LESSON PLANS':'RECORDS OF WORK',header:[(p.school_name||'SCHOOL NAME').toUpperCase(),pd.kind==='term'?'Whole term':pd.label,`Teacher: ${p.full_name||'-'}`],
+ return {title:kind==='plans'?'LESSON PLANS':'RECORDS OF WORK',header:[(p.school_name||'SCHOOL NAME').toUpperCase(),pd.kind==='term'?'Whole term':pd.label,PGSD.teacherLine(p)],
   tables:[{cols:[8,38,34,12,8],rows:[['No.','Class','Learning area','Term','Lessons'].map(H),...groups.map((g,i)=>[{t:String(i+1)},{t:g.c},{t:g.s},{t:(g.tr&&g.tr.term)||''},{t:String(g.ls.length)}])]}],file:'Cover',...R.brand(p)}}
 async function scopeOf(sel,bar){const v=sel.value,pd=bar.get(),all=(await ST.allTracks()).filter(t=>t.class_name&&t.subject).sort((a,b)=>(a.class_name+a.subject).localeCompare(b.class_name+b.subject,undefined,{numeric:true})),
  list=v==='*'?all:all.filter(t=>t.class_name+'|||'+t.subject===v),items=[];
@@ -87,13 +84,24 @@ async function shiftPlan(c,s,date,reason){
  return ls.length}
 const tagOf=l=>l.status==='taught'?'<span class="tag ok">✔ Taught</span>':l.status==='missed'?`<span class="tag no">✖ Not taught${l.shifted?'. Plan moved forward':''}</span>`:'';
 
+/* ---- lesson plan layout + ink saver controls (used in Settings and on the Lesson plans page) ---- */
+const LPF_HELP={detailed:'Strand, outcomes, experiences, then a table of teacher and learner activities.',cbc:'Administrative details (with TSC number), strand, outcomes, key inquiry question, competencies, values, lesson steps and reflection.',simple:'One short table. Quick to write and cheap to print.',t5:'The lesson is split into rows of about 5 minutes, each with the teacher and learner activity.',t10:'The same, in steps of about 10 minutes.'};
+function styleCtl(host){if(!host)return;
+ host.innerHTML=`<div class="form-grid"><label>Lesson plan layout<select class="lpf">${R.LPF.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')}</select></label></div><p class="muted lpf-h"></p><label class="bt-chk"><input type="checkbox" class="ink"> Ink saver: black and white, no coloured shading</label>`;
+ const sel=host.querySelector('.lpf'),h=host.querySelector('.lpf-h'),ink=host.querySelector('.ink');
+ sel.value=R.lpFormat();h.textContent=LPF_HELP[sel.value]||'';ink.checked=PGSD.inkOn();
+ sel.onchange=()=>{R.setLpFormat(sel.value);h.textContent=LPF_HELP[sel.value]||'';document.querySelectorAll('.lpf').forEach(x=>{if(x!==sel){x.value=sel.value;const hh=x.closest('div').parentElement.querySelector('.lpf-h');if(hh)hh.textContent=LPF_HELP[sel.value]||''}});toast('Layout saved')};
+ ink.onchange=()=>{PGSD.setInk(ink.checked);document.querySelectorAll('.ink').forEach(x=>x.checked=ink.checked)}}
+
 /* ================= 1. SETTINGS ================= */
 const DN=['Monday','Tuesday','Wednesday','Thursday','Friday'];
 const tile=(k,t,hint)=>`<div class="brand-tile" data-k="${k}"><b>${t}</b><div class="checker"><img alt="" class="bt-img hidden"><span class="bt-empty muted">${hint}</span></div><label class="bt-up secondary">Choose picture<input type="file" accept="image/*" hidden></label><label class="bt-chk"><input type="checkbox" checked> Remove the white background</label><button type="button" class="text-btn bt-rm hidden">Remove</button></div>`;
 const se=addPage('st-settings','Settings','⚙ <span>Settings</span>',`
 <div class="page-heading"><p class="eyebrow">START HERE</p><h1>Settings</h1><p>Set these up once. Your name, school, logo and signature appear on every scheme of work, lesson plan and record of work you save.</p></div>
 <div class="panel guide" id="gd"></div>
-<div class="panel form-panel"><h3>Teacher and school</h3><div class="form-grid"><label>Your full name<input id="sName" autocomplete="name" placeholder="e.g. Mr. Geoffrey Kelvin"></label><label>School<input id="sSchool" placeholder="School name"></label></div></div>
+<div class="panel form-panel"><h3>Teacher and school</h3><div class="form-grid"><label>Your full name<input id="sName" autocomplete="name" placeholder="e.g. Mr. Geoffrey Kelvin"></label><label>School<input id="sSchool" placeholder="School name"></label><label>TSC number<input id="sTsc" inputmode="text" maxlength="20" placeholder="e.g. 123456" autocomplete="off"></label></div><p class="muted">Your name, TSC number and school are printed at the top of every scheme of work, lesson plan and record of work.</p></div>
+<div class="panel form-panel"><h3>Password and recovery</h3><div class="form-grid"><label>Current password<input type="password" id="pwCur" autocomplete="current-password"></label><label>New password<input type="password" id="pwNew" minlength="10" autocomplete="new-password" placeholder="At least 10 characters"></label></div><div class="actions"><span class="message" id="pwMsg"></span><button class="secondary" type="button" id="pwGo">Change password</button></div><p class="muted">Forgot your password one day? Set a recovery question now. You can then reset your own password on the sign-in page. Use your current password above to confirm.</p><div class="form-grid"><label>Recovery question<input id="rcQ" maxlength="120" placeholder="e.g. Name of my first school"></label><label>Answer<input id="rcA" autocomplete="off"></label></div><div class="actions"><span class="message" id="rcMsg"></span><button class="secondary" type="button" id="rcGo">Save recovery question</button></div></div>
+<div class="panel form-panel"><h3>Lesson plan layout and printing</h3><div id="sStyle"></div></div>
 <div class="panel form-panel"><h3>School logo and signature</h3><p class="muted">Choose a clear picture or a photo of your signature on white paper. The white background is removed, so it prints cleanly on the page.</p><div class="brand-grid">${tile('logo','School logo','No logo yet')}${tile('sign','Your signature','No signature yet')}</div></div>
 <div class="panel form-panel"><h3>Term dates</h3><div class="form-grid"><label>Term opens<input type="date" id="sStart"></label><label>Term closes<input type="date" id="sEnd"></label><label>Mid-term break starts<input type="date" id="sBs"></label><label>Mid-term break ends<input type="date" id="sBe"></label><label class="wide">Public holidays and closures <small class="muted">One per line, date first: 2027-04-02 Good Friday</small><textarea id="sHol" rows="3" placeholder="2027-04-02 Good Friday"></textarea></label></div></div>
 <div class="panel form-panel"><h3>My weekly timetable</h3><label>Curriculum<select id="sCur"><option value="CBC">CBC / CBE</option><option value="8-4-4">8-4-4</option></select></label>
@@ -161,7 +169,7 @@ async function renderGuide(){const tr=await ST.allTracks(),ok1=!!(P().full_name&
  se.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>go(b.dataset.g))}
 async function loadSettingsPage(){
  const st=await R.loadSettings(true),c=st.calendar||{};
- $s('#sName').value=P().full_name||'';$s('#sSchool').value=P().school_name||'';
+ $s('#sName').value=P().full_name||'';$s('#sSchool').value=P().school_name||'';$s('#sTsc').value=P().tsc_number||'';api('/auth/recovery').then(r=>{$s('#rcQ').value=r.question||''}).catch(()=>{});styleCtl($s('#sStyle'));
  $s('#sStart').value=c.term_start||'';$s('#sEnd').value=c.term_end||'';$s('#sBs').value=c.break_start||'';$s('#sBe').value=c.break_end||'';$s('#sHol').value=c.holidays_text||'';
  await loadIndex();$s('#sCur').value=/8-4-4/.test(P().curriculum||'')?'8-4-4':'CBC';TT={1:[],2:[],3:[],4:[],5:[]};(st.timetable||[]).forEach(x=>{if(TT[x.day])TT[x.day]=(x.items||[]).map(i=>({time:i.time||'',class_name:i.class_name,subject:i.subject}))});renderTT();
  $s('#sFmt').value=PGF.fmt();paintTile('logo');paintTile('sign');folderMsg();renderGuide();remInit();shLoad()}
@@ -170,12 +178,14 @@ $s('#sFolder').onclick=async()=>{try{await PGF.chooseFolder();folderMsg()}catch(
 $s('#sFolderClear').onclick=async()=>{await PGF.clearFolder();folderMsg()};
 $s('#sFmt').onchange=()=>PGF.setFmt($s('#sFmt').value);
 $s('#sSave').onclick=async()=>{const msg=$s('#sMsg');msg.textContent='Saving…';
- try{const base=P(),b={full_name:$s('#sName').value.trim(),school_name:$s('#sSchool').value.trim(),country:base.country||'Kenya',curriculum:curKey()==='8-4-4'?'8-4-4':'CBC/CBE',level:base.level||'',subjects:uniq([1,2,3,4,5].flatMap(d=>TT[d].map(r=>r.subject).filter(Boolean))),classes:uniq([1,2,3,4,5].flatMap(d=>TT[d].map(r=>r.class_name).filter(Boolean))),academic_year:base.academic_year||''};
-  await api('/profile',{method:'PUT',body:JSON.stringify(b)});profile={...base,...b,subjects_json:JSON.stringify(b.subjects),classes_json:JSON.stringify(b.classes)};
+ try{const base=P(),b={full_name:$s('#sName').value.trim(),school_name:$s('#sSchool').value.trim(),country:base.country||'Kenya',curriculum:curKey()==='8-4-4'?'8-4-4':'CBC/CBE',level:base.level||'',subjects:uniq([1,2,3,4,5].flatMap(d=>TT[d].map(r=>r.subject).filter(Boolean))),classes:uniq([1,2,3,4,5].flatMap(d=>TT[d].map(r=>r.class_name).filter(Boolean))),academic_year:base.academic_year||'',tsc_number:$s('#sTsc').value.trim()};
+  const pr=await api('/profile',{method:'PUT',body:JSON.stringify(b)});if(pr&&pr.tsc_saved===false)toast('Saved, but the TSC number could not be stored yet. Ask the administrator to run migration 0012.');profile={...base,...b,subjects_json:JSON.stringify(b.subjects),classes_json:JSON.stringify(b.classes)};
   const st0=await R.loadSettings(true),timetable=[1,2,3,4,5].map(d=>({day:d,items:TT[d].filter(r=>r.class_name&&r.subject).map(r=>({class_name:r.class_name,subject:r.subject,time:r.time||''}))}));
   await api('/settings',{method:'PUT',body:JSON.stringify({calendar:{term_start:$s('#sStart').value,term_end:$s('#sEnd').value,break_start:$s('#sBs').value,break_end:$s('#sBe').value,holidays_text:$s('#sHol').value},timetable,curriculum_notes:st0.curriculum_notes||''})});
   R.settings=await api('/settings');PGF.setFmt($s('#sFmt').value);msg.textContent='Saved.';toast('Settings saved');renderGuide()}catch(e){msg.textContent=friendly(e.message)}};
 
+$s('#pwGo').onclick=async()=>{const m=$s('#pwMsg');m.textContent='';try{await api('/auth/change-password',{method:'POST',body:JSON.stringify({current:$s('#pwCur').value,password:$s('#pwNew').value})});m.textContent='✔ Password changed.';$s('#pwCur').value=$s('#pwNew').value=''}catch(e){m.textContent=friendly(e.message)}};
+$s('#rcGo').onclick=async()=>{const m=$s('#rcMsg');m.textContent='';try{await api('/auth/recovery',{method:'PUT',body:JSON.stringify({question:$s('#rcQ').value,answer:$s('#rcA').value,current:$s('#pwCur').value})});m.textContent='✔ Recovery question saved.';$s('#rcA').value=''}catch(e){m.textContent=friendly(e.message)}};
 /* ---- school timetable (head teacher) ---- */
 let shPending=null;
 async function shLoad(){const box=$s('#shCur');try{const m=await api('/school/mine');box.innerHTML=m.none?'':`<p class="message">✔ Published: code <b class="code">${esc(m.code)}</b> · ${m.count} lessons · ${m.teachers.length} teachers. Upload a new file below to update it.</p>`}catch{box.innerHTML=''}}
@@ -209,7 +219,7 @@ const sc=addPage('st-schemes','Schemes of work','📚 <span>Schemes of work</spa
 <div class="panel form-panel"><h3>1. Choose a scheme</h3>
 <div id="scMine"></div>
 <div class="tp-tabs"><button type="button" class="secondary on" id="scTabLib">From the library</button><button type="button" class="secondary" id="scTabUp">Upload my own (Word or PDF)</button></div>
-<div id="scLib"><div class="form-grid"><label>Curriculum<select id="lCurr"></select></label><label>Class / grade<select id="lGrade"></select></label><label>Learning area<select id="lSubject"></select></label><label>Term<select id="lTerm"></select></label><label>Edition<select id="lVer"></select></label></div><button type="button" class="primary" id="lUse">Use this scheme</button></div>
+<div id="scLib"><div class="form-grid"><label>Curriculum<select id="lCurr"></select></label><label>Class / grade<select id="lGrade"></select></label><label>Learning area<select id="lSubject"></select></label><label>Term<select id="lTerm"></select></label><label>Edition<select id="lVer"></select></label></div><div class="q-bar-btns"><button type="button" class="primary" id="lUse">Use this scheme</button><button type="button" class="secondary" id="lDown">⬇ Download scheme (PDF or Word)</button></div></div>
 <div id="scUp" class="hidden"><label>Your scheme of work<input id="uFile" type="file" accept=".docx,.pdf,application/pdf"></label><small class="muted">Word (.docx) or PDF tables with Week, Lesson, Strand, Sub-strand, Outcomes, Experiences, Resources and Assessment columns. Scanned photos cannot be read.</small></div>
 <p class="message" id="scMsg1"></p><div id="scPrev" class="tp-prev"></div></div>
 <div class="panel form-panel hidden" id="scStep2"><h3>2. Your class details</h3><div class="form-grid">
@@ -252,6 +262,12 @@ $c('#lUse').onclick=async()=>{const id=$c('#lVer').value;if(!id){$c('#scMsg1').t
  $c('#scMsg1').textContent='Loading…';
  try{const rows=await libRows(id),e=libIdx.find(x=>x.id===id);loaded={rows,label:`${e.grade} ${e.subject} ${e.term}${e.label?' ('+e.label+')':''}`};
   $c('#cClass').value=e.grade.replace(/^PP(\d)/,'PP $1');$c('#cSubject').value=e.subject;$c('#cTerm').value=e.term;showLoaded('From the library.')}catch(err){$c('#scMsg1').textContent=friendly(err.message)}};
+$c('#lDown').onclick=async()=>{const id=$c('#lVer').value;if(!id){$c('#scMsg1').textContent='There is no scheme in the library for that choice.';return}
+ $c('#scMsg1').textContent='Preparing the scheme…';
+ try{const rows=await libRows(id),e=libIdx.find(x=>x.id===id);$c('#scMsg1').textContent='';
+  const m=schemeModel({rows,term:e.term,learners:0},e.grade,e.subject);m.header[1]=PGSD.classLine(e.grade,e.subject,e.term,P().academic_year);
+  R.showModal(m,meta('scheme',e.grade,e.subject,e.term,rows.length,`Scheme of work ${e.grade} ${e.subject}`))}
+ catch(err){$c('#scMsg1').textContent=friendly(err.message)}};
 $c('#uFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$c('#scMsg1').textContent='Reading your scheme…';
  try{const r=await PGSIO.readFile(f);if(r.rows.length<3)throw new Error('No lesson table was found in this file. Check that it has Week, Lesson, Strand, Sub-strand and Outcomes columns.');
   loaded={rows:r.rows,label:'Uploaded: '+f.name};const d=PGSIO.detect(f.name,r.head,r.meta);
@@ -291,9 +307,9 @@ const pl=addPage('st-plans','Lesson plans','✎ <span>Lesson plans</span>',`
 <div class="panel form-panel" id="plBody"></div>`,()=>loadPlans());
 const $p=s=>pl.querySelector(s);let plBar=null;
 async function loadPlans(){const host=$p('#plBody'),tr=await ST.allTracks();if(!tr.filter(t=>t.class_name&&t.subject).length){noClass(host);plBar=null;return}
- if(!plBar||!host.querySelector('#plSel')){host.innerHTML=`<label>Class and learning area<select id="plSel"></select></label><div id="plPeriod"></div><div id="plSum" class="muted"></div><div class="q-bar-btns"><button class="primary" id="plSave" type="button">⬇ Save to my folder</button><button class="secondary" id="plView" type="button">Preview, PDF or Word</button><button class="secondary" id="plShare" type="button">↗ Share</button></div><label class="bt-chk"><input type="checkbox" id="plCover"> Add a cover page (contents of the file)</label><div id="plList" class="pl-list"></div>
+ if(!plBar||!host.querySelector('#plSel')){host.innerHTML=`<div id="plStyle"></div><label>Class and learning area<select id="plSel"></select></label><div id="plPeriod"></div><div id="plSum" class="muted"></div><div class="q-bar-btns"><button class="primary" id="plSave" type="button">⬇ Save to my folder</button><button class="secondary" id="plView" type="button">Preview, PDF or Word</button><button class="secondary" id="plShare" type="button">↗ Share</button></div><label class="bt-chk"><input type="checkbox" id="plCover"> Add a cover page (contents of the file)</label><div id="plList" class="pl-list"></div>
  <details class="q-more"><summary>Need a lesson on a different topic?</summary><div class="form-grid"><label>Lesson date<input type="date" id="pcDate"></label><label class="wide">Topic or request<textarea id="pcReq" rows="2" maxlength="600" placeholder="e.g. Adding mixed fractions, with group work"></textarea></label></div><div class="actions"><span class="message" id="pcMsg"></span><button class="secondary" type="button" id="pcGo">Write this lesson</button></div></details>`;
-  plBar=periodBar($p('#plPeriod'),showPlans);$p('#plSel').onchange=showPlans;$p('#plSave').onclick=()=>doPlans('save');$p('#plView').onclick=()=>doPlans('view');$p('#plShare').onclick=()=>doPlans('share');$p('#pcGo').onclick=customLesson;$p('#pcDate').value=today()}
+  plBar=periodBar($p('#plPeriod'),showPlans);styleCtl($p('#plStyle'));$p('#plSel').onchange=showPlans;$p('#plSave').onclick=()=>doPlans('save');$p('#plView').onclick=()=>doPlans('view');$p('#plShare').onclick=()=>doPlans('share');$p('#pcGo').onclick=customLesson;$p('#pcDate').value=today()}
  await classSelect($p('#plSel'),plKeep,true);plKeep='';showPlans()}
 const oneSel=()=>$p('#plSel').value;
 async function showPlans(){const {all,pd,items}=await scopeOf($p('#plSel'),plBar),flat=items.flatMap(i=>i.ls.map(l=>({i,l}))).sort((a,b)=>a.l.date<b.l.date?-1:a.l.date>b.l.date?1:(a.i.c+a.i.s)<(b.i.c+b.i.s)?-1:1);

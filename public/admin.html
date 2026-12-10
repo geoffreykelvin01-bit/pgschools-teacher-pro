@@ -29,8 +29,13 @@
 </section>
 
 <section class="panel adm-card">
+<h3>Download schemes of work</h3><p class="muted">Pick any scheme in the library, the built-in ones and the ones you added, and save it as a PDF or Word file. It prints in black and white, with blank lines for the school, teacher and TSC number.</p>
+<div class="form-grid"><label>Curriculum<select id="dCur"></select></label><label>Class / grade<select id="dGrade"></select></label><label>Learning area<select id="dSub"></select></label><label>Term<select id="dTerm"></select></label><label>Edition<select id="dVer"></select></label></div>
+<div class="actions"><span class="message" id="dMsg"></span><button type="button" class="secondary" id="dPdf">⬇ PDF</button><button type="button" class="primary" id="dDocx">⬇ Word</button></div></section>
+
+<section class="panel adm-card">
 <h3>Teachers</h3><p class="muted" id="stats">Loading…</p>
-<div class="actions" style="justify-content:flex-start;gap:8px"><input id="uq" placeholder="Search by email or name" style="flex:1;max-width:320px"><button type="button" class="secondary" id="uSearch">Search</button></div>
+<div class="actions" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><input id="uq" placeholder="Search by name, email, TSC number or school" style="flex:1;max-width:360px"><button type="button" class="secondary" id="uSearch">Search</button><button type="button" class="secondary" id="uCsv">⬇ Download list (Excel/CSV)</button><button type="button" class="secondary" id="uCopy">Copy all emails</button></div><p class="muted" id="uCount"></p>
 <div class="adm-scroll"><table class="adm-t" id="userT"></table></div><p id="resetOut" class="message" style="margin-top:10px"></p>
 </section>
 
@@ -44,5 +49,5 @@
 </div>
 </main>
 <div id="toast" class="toast"></div>
-<script src="/docx.js"></script><script src="/scheme.js"></script><script src="/schemeio.js"></script><script src="/admin.js"></script>
+<script src="/vendor/jspdf.umd.min.js"></script><script src="/vendor/jspdf.plugin.autotable.min.js"></script><script src="/vendor/pgfont.js"></script><script src="/docx.js"></script><script src="/pdfout.js"></script><script src="/scheme.js"></script><script src="/schemedoc.js"></script><script src="/schemeio.js"></script><script src="/admin.js"></script>
 </body></html>

@@ -32,11 +32,11 @@ function bodyOf(model){SIGN=model.sign?{ar:model.signAR||3}:null;
  const total=model.landscape?15000:10100,sz=model.compact?16:19;
  let b='';
  if(model.logo){const h=1.7,w=Math.min(4.5,h*(model.logoAR||1));b+=`<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="40"/></w:pPr>${pic('rIdLogo',101,w,h)}</w:p>`}
- for(const h of model.header||[])b+=para(h,{center:true,b:h===model.header[0],sz:h===model.header[0]?28:21,color:h===model.header[0]?'0B2A5B':''});
+ for(const h of model.header||[])b+=para(h,{center:true,b:h===model.header[0],sz:h===model.header[0]?28:21,color:h===model.header[0]&&!model.mono?'0B2A5B':''});
  b+=para(model.title||'',{center:true,b:true,sz:26,before:120,after:120});
  for(const tb of model.tables||[]){
   const cols=tb.cols,sum=cols.reduce((a,x)=>a+x,0),w=cols.map(x=>Math.round(total*x/sum));
-  const border=['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="8F9BB0"/>`).join('');
+  const border=['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="${model.mono?'404040':'8F9BB0'}"/>`).join('');
   let rows='';
   for(const row of tb.rows){let ci=0;rows+='<w:tr><w:trPr><w:cantSplit/></w:trPr>'+row.map(c=>{const sp=c.span||1;const cw=w.slice(ci,ci+sp).reduce((a,x)=>a+x,0);ci+=sp;return cellXml(c,cw,sz)}).join('')+'</w:tr>'}
   b+=`<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${w.map(x=>`<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>${rows}</w:tbl>${para('',{after:80})}`;

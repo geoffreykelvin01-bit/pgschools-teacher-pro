@@ -46,3 +46,18 @@ pdf.js 3.11.174 (reads PDF schemes), jsPDF 2.5.2 + autotable 3.8.4 (writes PDFs)
 1. D1 Console: run the two lines in `migrations/0011_push_school.sql` (school timetable sharing and morning reminders).
 2. Morning reminders: open the Administrator portal, press "Make reminder keys", then in Cloudflare (worker, Settings, Variables and Secrets) add `VAPID_PUBLIC` (text) and `VAPID_PRIVATE` (secret). Deploy again. The reminder runs at 06:30 Nairobi time, Monday to Friday (see `[triggers]` in `wrangler.toml`).
 3. Photo timetables use the reader in `public/vendor/ocr` (about 11 MB, loaded only when a teacher uploads a photo).
+
+## Version 1.8 additions
+1. **One-time setup:** in the D1 Console run `migrations/0012_teacher_details.sql` (adds the TSC number column). Then deploy again. Until this is run, everything works but the TSC number cannot be saved (the app tells the teacher).
+2. **Administrator, Teachers:** the list now loads (the server routes `/api/admin/users`, `/stats` and `/reset-password` were missing in 1.7). It shows name, email, TSC number, school and join date; search by any of them; **Download list (CSV)** opens in Excel; **Copy all emails**; password reset works again.
+3. **Administrator, Download schemes of work:** pick any built-in or added scheme and save it as PDF or Word (black and white, blank lines for school, teacher and TSC number).
+4. **Teachers, Schemes of work:** new **Download scheme (PDF or Word)** button in the library, with the teacher's own name, TSC number and school printed.
+5. **TSC number:** Settings, Teacher and school. It is printed with the teacher's name on every scheme of work, lesson plan, record of work and cover page.
+6. **Lesson plan layouts** (Settings, and at the top of Lesson plans): Detailed, CBC standard (administrative details table, key inquiry question, competencies, values, PCIs, lesson steps, reflection), Simple, Timed every 5 minutes, Timed every 10 minutes. The choice is remembered on the phone.
+7. **Ink saver** (on by default, same two places): removes all coloured shading and uses black text, for the preview, PDF and Word files. Teachers can switch it off.
+Note on CBC: there is no single official lesson plan template published online that all schools follow. The CBC layout above follows the headings the KICD curriculum designs and TSC lesson observation tools refer to (administrative details, strand, sub-strand, specific learning outcomes, key inquiry questions, learning resources, organisation of learning, lesson development, conclusion, reflection). Replace it with your school's template if it differs: the code is in `lessonModel` in `public/render.js`.
+
+## Version 1.9: teachers reset their own passwords
+1. **One-time setup:** in the D1 Console run `migrations/0013_password_recovery.sql`, then deploy.
+2. **Teachers:** in Settings, "Password and recovery", they can change their password (current password required) and set a recovery question and answer. On the sign-in page, "Forgot your password?" asks for their email, shows the question, and lets them choose a new password. All their other devices are signed out. Attempts are rate-limited (5 tries per 15 minutes).
+3. Teachers who never set a question still use the administrator's **Reset password** button in the Teachers list. There is no email service in this app, so a recovery question is the self-service method.

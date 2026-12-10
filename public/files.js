@@ -22,7 +22,7 @@ async function chooseFolder(){
 async function folderName(){try{const h=await PGStore.kvGet('folder');return h?h.name:''}catch{return''}}
 async function clearFolder(){await PGStore.kvDel('folder')}
 const mime=e=>e==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-async function make(model,ext){return ext==='docx'?PGDOCX.build(model):PGPDF.build(model)}
+async function make(model,ext){if(window.PGR&&PGR.applyInk)model=PGR.applyInk(model);return ext==='docx'?PGDOCX.build(model):PGPDF.build(model)}
 function fileName(model,ext){const m=Array.isArray(model)?model[0]:model;return safe(m.file||m.title||'document')+'.'+ext}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2500)}
 /* Save a document. Returns {name, where:'folder'|'downloads', blob} */

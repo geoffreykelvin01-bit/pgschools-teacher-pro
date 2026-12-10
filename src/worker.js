@@ -66,6 +66,24 @@ async function api(req,env){const url=new URL(req.url), path=url.pathname, metho
   const b=await body(req);if(await limited(env,'login:'+(req.headers.get('CF-Connecting-IP')||'x')+':'+String(b?.email||'').toLowerCase(),8,900))return json({error:'Too many sign-in attempts. Please wait 15 minutes and try again.'},429);const email=(b?.email||'').trim().toLowerCase(),u=await env.DB.prepare('SELECT * FROM users WHERE email=?').bind(email).first();if(!u||await passwordHash(b?.password||'',u.password_salt)!==u.password_hash)return json({error:'Email or password is incorrect.'},401);
   const token=uid()+uid(),th=await digest(token),expires=Date.now()+60*60*24*30*1000;await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(th,u.id,expires).run();return new Response(JSON.stringify({ok:true,user:{id:u.id,email:u.email,plan:u.plan}}),{headers:{'content-type':'application/json','set-cookie':cookie(token,60*60*24*30)}});
  }
+ if(path==='/api/auth/recovery-question'&&method==='POST'){
+  const b=await body(req)||{},email=String(b.email||'').trim().toLowerCase();
+  if(await limited(env,'rq:'+(req.headers.get('CF-Connecting-IP')||'x'),20,900))return json({error:'Too many attempts. Please wait 15 minutes and try again.'},429);
+  let u=null;try{u=await env.DB.prepare('SELECT recovery_question AS q FROM users WHERE email=?').bind(email).first()}catch{return json({error:'Password reset is not switched on yet. Ask the administrator to run migration 0013.'},503)}
+  if(!u||!u.q)return json({error:'No recovery question was found for that email. Ask your administrator to reset your password.'},404);
+  return json({question:u.q});
+ }
+ if(path==='/api/auth/reset'&&method==='POST'){
+  const b=await body(req)||{},email=String(b.email||'').trim().toLowerCase();
+  if(await limited(env,'rs:'+(req.headers.get('CF-Connecting-IP')||'x')+':'+email,5,900))return json({error:'Too many attempts. Please wait 15 minutes, or ask your administrator to reset your password.'},429);
+  if(typeof b.password!=='string'||b.password.length<10)return json({error:'The new password must be at least 10 characters.'},400);
+  let u=null;try{u=await env.DB.prepare('SELECT id,recovery_hash,recovery_salt FROM users WHERE email=?').bind(email).first()}catch{return json({error:'Password reset is not switched on yet. Ask the administrator to run migration 0013.'},503)}
+  const ans=String(b.answer||'').trim().toLowerCase().replace(/\s+/g,' ');
+  if(!u||!u.recovery_hash||!ans||await passwordHash(ans,u.recovery_salt)!==u.recovery_hash)return json({error:'The email or the answer is not correct.'},401);
+  const salt=uid(),hash=await passwordHash(b.password,salt);
+  await env.DB.batch([env.DB.prepare('UPDATE users SET password_hash=?,password_salt=? WHERE id=?').bind(hash,salt,u.id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(u.id)]);
+  return json({ok:true});
+ }
  if(path==='/api/auth/logout'&&method==='POST'){const t=cookieToken(req);if(t)await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await digest(t)).run();return new Response(JSON.stringify({ok:true}),{headers:{'content-type':'application/json','set-cookie':'pg_tp_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0'}})}
  const shp=path.match(/^\/api\/share\/([\w-]{16,64})$/);
  if(shp&&method==='GET'){
@@ -77,6 +95,25 @@ async function api(req,env){const url=new URL(req.url), path=url.pathname, metho
   return json({teacher:pr,class_name:sh.class_name,subject:sh.subject,track:tr,lessons});
  }
  const user=await auth(req,env);if(path==='/api/auth/me')return json({user});if(!user)return json({error:'Please sign in to continue.'},401);
+ if(path==='/api/auth/change-password'&&method==='POST'){
+  const b=await body(req)||{};if(await limited(env,'cp:'+user.id,8,900))return json({error:'Too many attempts. Please wait 15 minutes.'},429);
+  if(typeof b.password!=='string'||b.password.length<10)return json({error:'The new password must be at least 10 characters.'},400);
+  const u=await env.DB.prepare('SELECT password_hash,password_salt FROM users WHERE id=?').bind(user.id).first();
+  if(!u||await passwordHash(String(b.current||''),u.password_salt)!==u.password_hash)return json({error:'Your current password is not correct.'},401);
+  const salt=uid(),hash=await passwordHash(b.password,salt),keep=await digest(cookieToken(req));
+  await env.DB.batch([env.DB.prepare('UPDATE users SET password_hash=?,password_salt=? WHERE id=?').bind(hash,salt,user.id),env.DB.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').bind(user.id,keep)]);
+  return json({ok:true});
+ }
+ if(path==='/api/auth/recovery'&&method==='GET'){let q='';try{q=(await env.DB.prepare('SELECT recovery_question AS q FROM users WHERE id=?').bind(user.id).first())?.q||''}catch{}return json({question:q})}
+ if(path==='/api/auth/recovery'&&method==='PUT'){
+  const b=await body(req)||{},q=String(b.question||'').trim().slice(0,120),ans=String(b.answer||'').trim().toLowerCase().replace(/\s+/g,' ');
+  if(q.length<5||ans.length<3)return json({error:'Write a question (at least 5 letters) and an answer (at least 3 letters).'},400);
+  const u=await env.DB.prepare('SELECT password_hash,password_salt FROM users WHERE id=?').bind(user.id).first();
+  if(!u||await passwordHash(String(b.current||''),u.password_salt)!==u.password_hash)return json({error:'Your current password is not correct.'},401);
+  const salt=uid(),hash=await passwordHash(ans,salt);
+  try{await env.DB.prepare('UPDATE users SET recovery_question=?,recovery_hash=?,recovery_salt=? WHERE id=?').bind(q,hash,salt,user.id).run()}catch{return json({error:'Password reset is not switched on yet. Ask the administrator to run migration 0013.'},503)}
+  return json({ok:true});
+ }
  { const lb=await libraryRoutes(req,env,user,path,method);if(lb)return lb; }
  { const ex=await extra(req,env,user,url,path,method);if(ex)return ex; }
  if(path==='/api/ai/generate'&&method==='POST'){
@@ -274,8 +311,12 @@ RULES:
  if(path==='/api/curriculum-sources'&&method==='GET'){const rows=await env.DB.prepare('SELECT id,title,curriculum,subject,class_name,created_at,updated_at,LENGTH(source_text) AS character_count FROM curriculum_sources WHERE user_id=? ORDER BY updated_at DESC LIMIT 50').bind(user.id).all();return json({sources:rows.results||[]})}
  if(path==='/api/curriculum-sources'&&method==='POST'){const b=await body(req)||{},title=String(b.title||'').trim(),sourceText=String(b.source_text||'').trim();if(title.length<2||title.length>160)return json({error:'Give this source a title between 2 and 160 characters.'},400);if(sourceText.length<100||sourceText.length>20000)return json({error:'Paste at least 100 characters and no more than 20,000 characters of curriculum text.'},400);const count=await env.DB.prepare('SELECT COUNT(*) AS n FROM curriculum_sources WHERE user_id=?').bind(user.id).first();if(user.plan==='free'&&(count?.n||0)>=5)return json({error:'Free accounts can save up to 5 curriculum sources.'},402);const id=uid();await env.DB.prepare('INSERT INTO curriculum_sources(id,user_id,title,curriculum,subject,class_name,source_text) VALUES(?,?,?,?,?,?,?)').bind(id,user.id,title,String(b.curriculum||''),String(b.subject||''),String(b.class_name||''),sourceText).run();return json({ok:true,id},201)}
  const sourceMatch=path.match(/^\/api\/curriculum-sources\/([\w-]+)$/);if(sourceMatch&&method==='DELETE'){await env.DB.prepare('DELETE FROM curriculum_sources WHERE id=? AND user_id=?').bind(sourceMatch[1],user.id).run();return json({ok:true})}
- if(path==='/api/profile'&&method==='GET'){const p=await env.DB.prepare('SELECT full_name,school_name,country,curriculum,level,subjects_json,classes_json,academic_year FROM teacher_profiles WHERE user_id=?').bind(user.id).first();return json({profile:p||{}})}
- if(path==='/api/profile'&&method==='PUT'){const b=await body(req)||{};await env.DB.prepare(`UPDATE teacher_profiles SET full_name=?,school_name=?,country=?,curriculum=?,level=?,subjects_json=?,classes_json=?,academic_year=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?`).bind(String(b.full_name||''),String(b.school_name||''),String(b.country||''),String(b.curriculum||'CBC/CBE'),String(b.level||''),JSON.stringify(b.subjects||[]),JSON.stringify(b.classes||[]),String(b.academic_year||''),user.id).run();return json({ok:true})}
+ if(path==='/api/profile'&&method==='GET'){let p;try{p=await env.DB.prepare('SELECT full_name,school_name,country,curriculum,level,subjects_json,classes_json,academic_year,tsc_number FROM teacher_profiles WHERE user_id=?').bind(user.id).first()}catch{p=await env.DB.prepare('SELECT full_name,school_name,country,curriculum,level,subjects_json,classes_json,academic_year FROM teacher_profiles WHERE user_id=?').bind(user.id).first()}return json({profile:p||{}})}
+ if(path==='/api/profile'&&method==='PUT'){const b=await body(req)||{};const vals=[String(b.full_name||''),String(b.school_name||''),String(b.country||''),String(b.curriculum||'CBC/CBE'),String(b.level||''),JSON.stringify(b.subjects||[]),JSON.stringify(b.classes||[]),String(b.academic_year||'')];
+  const tsc=String(b.tsc_number??'').replace(/[^\w\/\- ]/g,'').trim().slice(0,20);let tscSaved=true;
+  try{await env.DB.prepare(`UPDATE teacher_profiles SET full_name=?,school_name=?,country=?,curriculum=?,level=?,subjects_json=?,classes_json=?,academic_year=?,tsc_number=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?`).bind(...vals,tsc,user.id).run()}
+  catch{tscSaved=false;await env.DB.prepare(`UPDATE teacher_profiles SET full_name=?,school_name=?,country=?,curriculum=?,level=?,subjects_json=?,classes_json=?,academic_year=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?`).bind(...vals,user.id).run()}
+  return json({ok:true,tsc_saved:tscSaved,tsc_number:tsc})}
  if(path==='/api/documents'&&method==='GET'){const rows=await env.DB.prepare('SELECT id,type,title,curriculum,subject,class_name,term,parent_document_id,created_at,updated_at FROM documents WHERE user_id=? ORDER BY updated_at DESC LIMIT 100').bind(user.id).all();return json({documents:rows.results||[]})}
  if(path==='/api/documents'&&method==='POST'){const b=await body(req)||{},count=await env.DB.prepare('SELECT COUNT(*) n FROM documents WHERE user_id=?').bind(user.id).first();if(user.plan==='free'&&count.n>=FREE_LIMIT)return json({error:`Free accounts can save up to ${FREE_LIMIT} documents. Upgrade to Pro for more.`},402);if(!b.title||!b.type)return json({error:'Document title and type are required.'},400);let parentId=null;if(b.parent_document_id){const parent=await env.DB.prepare('SELECT id,type FROM documents WHERE id=? AND user_id=?').bind(String(b.parent_document_id),user.id).first();if(!parent||parent.type!=='scheme-of-work')return json({error:'The linked scheme of work could not be found.'},404);parentId=parent.id;}const id=uid();await env.DB.prepare('INSERT INTO documents(id,user_id,type,title,curriculum,subject,class_name,term,content_json,parent_document_id) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,user.id,String(b.type),String(b.title),String(b.curriculum||''),String(b.subject||''),String(b.class_name||''),String(b.term||''),JSON.stringify(b.content||{}),parentId).run();return json({ok:true,id,parent_document_id:parentId},201)}
  const match=path.match(/^\/api\/documents\/([\w-]+)$/);if(match&&method==='GET'){const d=await env.DB.prepare('SELECT * FROM documents WHERE id=? AND user_id=?').bind(match[1],user.id).first();return d?json({document:{...d,content:JSON.parse(d.content_json)}}):json({error:'Document not found.'},404)}
@@ -397,6 +438,29 @@ async function libraryRoutes(req,env,user,path,method){
  let m=path.match(/^\/api\/library\/extra\/(x[\w-]+)$/);
  if(m&&method==='GET'){const o=await libGet(env,libKey(m[1]));if(!o)return json({error:'Scheme not found.'},404);return json(o)}
  if(!path.startsWith('/api/admin/'))return null;
+ if(path==='/api/admin/me')return json({admin:isAdmin(env,user),email:user.email});
+ if(!isAdmin(env,user))return json({error:'This account is not an administrator. Add its email to ADMIN_EMAILS in wrangler.toml and redeploy.'},403);
+ /* teachers: list, numbers, password reset (they do not need the library table) */
+ if(path==='/api/admin/users'&&method==='GET'){
+  const q=String(new URL(req.url).searchParams.get('q')||'').trim().toLowerCase().replace(/[%_]/g,'').slice(0,80),like='%'+q+'%';
+  const run=async withTsc=>{const sel=withTsc?'p.tsc_number AS tsc':"'' AS tsc",wh=q?`WHERE lower(u.email) LIKE ?1 OR lower(IFNULL(p.full_name,'')) LIKE ?1 OR lower(IFNULL(p.school_name,'')) LIKE ?1`+(withTsc?" OR lower(IFNULL(p.tsc_number,'')) LIKE ?1":''):'';
+   const st=env.DB.prepare(`SELECT u.email,u.created_at,p.full_name AS name,p.school_name AS school,${sel} FROM users u LEFT JOIN teacher_profiles p ON p.user_id=u.id ${wh} ORDER BY u.created_at DESC LIMIT 2000`);
+   return (q?await st.bind(like).all():await st.all()).results||[]};
+  let rows;try{rows=await run(true)}catch{try{rows=await run(false)}catch(e){console.error(e);return json({error:'The teacher list could not be read from the database.'},500)}}
+  return json({users:rows.map(r=>({email:r.email,name:r.name||'',school:r.school||'',tsc:r.tsc||'',created_at:r.created_at||''})),total:rows.length});
+ }
+ if(path==='/api/admin/stats'&&method==='GET'){
+  const n=async sql=>{try{return (await env.DB.prepare(sql).first())?.n||0}catch{return 0}};
+  const idx=await (async()=>{try{return await readLibIndex(env)}catch{return []}})();
+  return json({users:await n('SELECT COUNT(*) AS n FROM users'),newThisWeek:await n("SELECT COUNT(*) AS n FROM users WHERE created_at>=datetime('now','-7 days')"),history:await n('SELECT COUNT(*) AS n FROM history'),library:idx.length});
+ }
+ if(path==='/api/admin/reset-password'&&method==='POST'){
+  const b=await body(req)||{},email=String(b.email||'').trim().toLowerCase(),u=await env.DB.prepare('SELECT id,email FROM users WHERE email=?').bind(email).first();
+  if(!u)return json({error:'No teacher with that email was found.'},404);
+  const A='abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(12)),tmp=[...r].map(x=>A[x%A.length]).join(''),salt=uid(),hash=await passwordHash(tmp,salt);
+  await env.DB.batch([env.DB.prepare('UPDATE users SET password_hash=?,password_salt=? WHERE id=?').bind(hash,salt,u.id),env.DB.prepare('DELETE FROM sessions WHERE user_id=?').bind(u.id)]);
+  return json({ok:true,email:u.email,temporary_password:tmp});
+ }
  if(path!=='/api/admin/me'){try{await env.DB.prepare('SELECT 1 FROM library_store LIMIT 1').first()}catch{return json({error:'Storage table is missing. In Cloudflare open D1, then pgschools-teacher-pro, then Console, and run the 0010_library_store.sql file once.'},500)}}
  if(path==='/api/admin/me')return json({admin:isAdmin(env,user),email:user.email});
  if(!isAdmin(env,user))return json({error:'This account is not an administrator. Add its email to ADMIN_EMAILS in wrangler.toml and redeploy.'},403);

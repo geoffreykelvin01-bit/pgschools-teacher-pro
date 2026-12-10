@@ -32,6 +32,6 @@ $('#devRestore').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{c
 $('#devWipe').onclick=async()=>{if(!confirm('Remove all lesson plans, class settings and remarks from this phone? Make a backup first. This cannot be undone.'))return;await PGStore.wipe();$('#devMsg').textContent='Cleared.';refresh()};
 window.PGDev={refresh};
 /* ---- Contact developer ---- */
-$('#aboutVer').textContent='PGSchools Teacher Pro 1.0.0';
-$('#aboutSend').onclick=()=>{const m=$('#aboutMsg').value.trim();if(m.length<5){toast('Type your message first');return}location.href='mailto:geoffreykelvin01@gmail.com?subject='+encodeURIComponent('PGSchools Teacher Pro feedback')+'&body='+encodeURIComponent(m+'\n\n---\nApp 1.0.0 · '+navigator.userAgent)};
+$('#aboutVer').textContent='PGSchools Teacher Pro 1.9.0';
+$('#aboutSend').onclick=()=>{const m=$('#aboutMsg').value.trim();if(m.length<5){toast('Type your message first');return}location.href='mailto:geoffreykelvin01@gmail.com?subject='+encodeURIComponent('PGSchools Teacher Pro feedback')+'&body='+encodeURIComponent(m+'\n\n---\nApp 1.9.0 · '+navigator.userAgent)};
 })();

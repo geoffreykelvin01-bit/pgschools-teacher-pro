@@ -53,7 +53,7 @@ const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'');
 async function loadAll(){
  let base=[];try{const r=await fetch('/library/index.json');base=r.ok?await r.json():[]}catch{}
  try{extra=await api('/library/extra')}catch{extra=[]}
- libIdx=base.concat(extra);renderList();
+ libIdx=base.concat(extra);renderList();dFill();
  $('#subjList')?.remove();const dl=document.createElement('datalist');dl.id='subjList';dl.innerHTML=[...new Set(libIdx.map(e=>e.subject))].sort().map(s=>`<option value="${esc(s)}">`).join('');document.body.appendChild(dl);
 }
 const nameKey=(c,g,s,t,l)=>[c,g,s,t,l].map(x=>String(x).trim().toLowerCase()).join('|');
@@ -193,12 +193,42 @@ $('#exBtn').onclick=async()=>{
 };
 
 // ---------- teachers: numbers and password reset ----------
-async function loadStats(){try{const d=await api('/admin/stats');$('#stats').textContent=`${d.users} teacher account${d.users===1?'':'s'} (${d.newThisWeek} new this week) · ${d.history} saved-file records · ${d.library} schemes added by you`}catch{}}
-async function searchUsers(){try{const d=await api('/admin/users?q='+encodeURIComponent($('#uq').value.trim()));$('#userT').innerHTML=d.users.length?'<tr><th>Email</th><th>Name</th><th>School</th><th>Joined</th><th></th></tr>'+d.users.map(u=>`<tr data-e="${esc(u.email)}"><td>${esc(u.email)}</td><td>${esc(u.name)}</td><td>${esc(u.school)}</td><td>${esc((u.created_at||'').slice(0,10))}</td><td class="act"><button type="button" class="secondary rp">Reset password</button></td></tr>`).join(''):'<tr><td>No teachers found.</td></tr>'}catch(e){$('#userT').innerHTML='<tr><td>'+esc(e.message)+'</td></tr>'}}
+async function loadStats(){try{const d=await api('/admin/stats');$('#stats').textContent=`${d.users} teacher account${d.users===1?'':'s'} (${d.newThisWeek} new this week) · ${d.history} saved-file records · ${d.library} schemes added by you`}catch(e){$('#stats').textContent=e.message}}
+let lastUsers=[];
+async function searchUsers(){try{$('#userT').innerHTML='<tr><td>Loading…</td></tr>';const d=await api('/admin/users?q='+encodeURIComponent($('#uq').value.trim()));lastUsers=d.users||[];
+ $('#uCount').textContent=lastUsers.length?`Showing ${lastUsers.length} teacher${lastUsers.length===1?'':'s'}.`:'';
+ $('#userT').innerHTML=lastUsers.length?'<tr><th>Name</th><th>Email</th><th>TSC No.</th><th>School</th><th>Joined</th><th></th></tr>'+lastUsers.map(u=>`<tr data-e="${esc(u.email)}"><td>${esc(u.name||'—')}</td><td>${esc(u.email)}</td><td class="tsc">${esc(u.tsc||'—')}</td><td>${esc(u.school||'—')}</td><td>${esc((u.created_at||'').slice(0,10))}</td><td class="act"><button type="button" class="secondary rp">Reset password</button></td></tr>`).join(''):'<tr><td>No teachers found.</td></tr>'}catch(e){lastUsers=[];$('#uCount').textContent='';$('#userT').innerHTML='<tr><td>'+esc(e.message)+'</td></tr>'}}
+const saveBlob=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
+$('#uCsv').onclick=()=>{if(!lastUsers.length){toast('There are no teachers to download.');return}
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Name','Email','TSC number','School','Joined'],...lastUsers.map(u=>[u.name,u.email,u.tsc,u.school,(u.created_at||'').slice(0,10)])];
+ saveBlob(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'teachers-'+new Date().toISOString().slice(0,10)+'.csv')};
+$('#uCopy').onclick=async()=>{if(!lastUsers.length){toast('There are no emails to copy.');return}const t=lastUsers.map(u=>u.email).join(', ');try{await navigator.clipboard.writeText(t);toast(lastUsers.length+' emails copied')}catch{$('#resetOut').textContent=t}};
 $('#uSearch').onclick=searchUsers;$('#uq').addEventListener('keydown',e=>{if(e.key==='Enter')searchUsers()});
 $('#userT').addEventListener('click',async e=>{if(!e.target.classList.contains('rp'))return;const tr=e.target.closest('tr[data-e]'),em=tr.dataset.e;
  if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Really reset?';setTimeout(()=>{if(e.target.isConnected){delete e.target.dataset.sure;e.target.textContent='Reset password'}},4000);return}
  try{const d=await api('/admin/reset-password',{method:'POST',body:JSON.stringify({email:em})});$('#resetOut').innerHTML=`New temporary password for <b>${esc(d.email)}</b>: <code style="font-size:16px">${esc(d.temporary_password)}</code><br><small class="muted">Give it to the teacher privately (for example by WhatsApp). It is shown only once. They are signed out everywhere and can change it in their profile later.</small>`}catch(err){toast(err.message)}});
+// ---------- download schemes of work (PDF or Word) ----------
+const dSel=id=>$('#'+id);
+const dUniq=a=>[...new Set(a)];
+const dG=g=>g.startsWith('PP')?-1:(/^Form/.test(g)?100:0)+(+g.replace(/\D/g,'')||50);
+const dIn=()=>(libIdx||[]).filter(e=>curOf(e)===dSel('dCur').value);
+function dFill(){const cur=dSel('dCur').value;const have=Object.keys(CURR).filter(c=>(libIdx||[]).some(e=>curOf(e)===c));
+ dSel('dCur').innerHTML=(have.length?have:['CBC']).map(c=>`<option value="${c}">${esc(CURR[c].label)}</option>`).join('');if(cur&&have.includes(cur))dSel('dCur').value=cur;dGrade()}
+function dGrade(){const g=dSel('dGrade').value;dSel('dGrade').innerHTML=dUniq(dIn().map(e=>e.grade)).sort((a,b)=>dG(a)-dG(b)).map(x=>`<option>${esc(x)}</option>`).join('');if(g&&[...dSel('dGrade').options].some(o=>o.value===g))dSel('dGrade').value=g;dSubj()}
+function dSubj(){const s=dSel('dSub').value,g=dSel('dGrade').value;dSel('dSub').innerHTML=dUniq(dIn().filter(e=>e.grade===g).map(e=>e.subject)).sort().map(x=>`<option>${esc(x)}</option>`).join('');if(s&&[...dSel('dSub').options].some(o=>o.value===s))dSel('dSub').value=s;dTerm()}
+function dTerm(){const g=dSel('dGrade').value,s=dSel('dSub').value;dSel('dTerm').innerHTML=dUniq(dIn().filter(e=>e.grade===g&&e.subject===s).map(e=>e.term)).sort().map(x=>`<option>${esc(x)}</option>`).join('');dVer()}
+function dVer(){const g=dSel('dGrade').value,s=dSel('dSub').value,t=dSel('dTerm').value;dSel('dVer').innerHTML=dIn().filter(e=>e.grade===g&&e.subject===s&&e.term===t).map(e=>`<option value="${esc(e.id)}">${esc((/^\d{4}$/.test(e.label)?'Edition '+e.label:e.label)||'Standard')} (${e.n} lessons)</option>`).join('')}
+dSel('dCur').onchange=dGrade;dSel('dGrade').onchange=dSubj;dSel('dSub').onchange=dTerm;dSel('dTerm').onchange=dVer;
+const dCache={};
+async function dRows(e){if(e.x){return await api('/library/extra/'+encodeURIComponent(e.id))}
+ if(!dCache[e.f]){const r=await fetch('/library/'+e.f+'.json');if(!r.ok)throw new Error('Could not load this scheme.');dCache[e.f]=await r.json()}return dCache[e.f][e.id]}
+const dInk=m=>({...m,mono:true,tables:m.tables.map(t=>({...t,rows:t.rows.map(r=>r.map(c=>c&&c.fill?{...c,fill:undefined}:c))}))});
+async function dGo(kind){const id=dSel('dVer').value,msg=$('#dMsg');if(!id){msg.textContent='There is no scheme for that choice.';return}
+ const e=libIdx.find(x=>x.id===id);msg.textContent='Preparing the file…';
+ try{const rows=await dRows(e),m=dInk(PGSD.schemeModel(rows,{c:e.grade,s:e.subject,term:e.term,p:{},blank:true,file:`Scheme of work ${e.grade} ${e.subject} ${e.term}`.replace(/[\\/:*?"<>|]+/g,'-')}));
+  if(kind==='pdf')saveBlob(PGPDF.build(m),m.file+'.pdf');else saveBlob(PGDOCX.build(m),m.file+'.docx');msg.textContent='Downloaded '+m.file+'.'+kind}
+ catch(err){msg.textContent=err.message}}
+$('#dPdf').onclick=()=>dGo('pdf');$('#dDocx').onclick=()=>dGo('docx');
 // ---------- drop zone + start ----------
 const drop=$('#drop');
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
