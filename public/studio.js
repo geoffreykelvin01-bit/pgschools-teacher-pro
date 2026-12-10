@@ -55,8 +55,8 @@ async function saveDoc(m,meta,sub){const ext=PGF.fmt();
  try{const r=await PGF.save(m,ext,sub);toast(r.where==='folder'?'Saved in '+r.folder+': '+r.name:'Saved to your Downloads folder: '+r.name);if(window.PGH)PGH.log({...meta,format:ext,file:r.name}).catch(()=>{})}
  catch(e){if(e&&e.name==='AbortError')return;toast(friendly(e.message))}}
 const tkLabel=t=>`${t.class_name} · ${t.subject}${t.term?' · '+t.term:''}`;
-async function classSelect(sel,keep){const tr=(await ST.allTracks()).filter(t=>t.class_name&&t.subject),prev=keep||sel.value;
- sel.innerHTML=tr.map(t=>`<option value="${esc(t.class_name)}|||${esc(t.subject)}">${esc(tkLabel(t))}</option>`).join('');if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;return tr}
+async function classSelect(sel,keep,all){const tr=(await ST.allTracks()).filter(t=>t.class_name&&t.subject),prev=keep||sel.value;
+ sel.innerHTML=(all&&tr.length>1?'<option value="*">All my classes</option>':'')+tr.map(t=>`<option value="${esc(t.class_name)}|||${esc(t.subject)}">${esc(tkLabel(t))}</option>`).join('');if(prev&&[...sel.options].some(o=>o.value===prev))sel.value=prev;return tr}
 const noClass=(host)=>{host.innerHTML='<div class="empty-card"><b>No lesson plans yet</b><p class="muted">Create your termly lesson plans from a scheme of work first. They will then appear here and in Today\'s lessons.</p><button class="primary" type="button" id="goSch">Go to Schemes of work</button></div>';host.querySelector('#goSch').onclick=()=>go('st-schemes')};
 const lessonModels=(ls,p,file)=>{const ms=ls.map(l=>R.lessonModel(l,p));if(ms.length)ms[0].file=file;return ms};
 function recModel(c,s,tr,ls,pd){const m=R.recordModel({track:{term:tr&&tr.term,learners:tr&&tr.learners},rows:L.recordRows(ls)},c,s,P());
@@ -66,6 +66,26 @@ function schemeModel(tr,c,s){const p=P(),H=t=>({t,b:true,fill:'F1F5FA'});
  (tr.rows||[]).forEach(r=>rows.push([{t:String(r.week||'')},{t:String(r.lesson||'')},{t:ln(r.strand).join(' ')},{t:ln(r.sub_strand).join(' ')},{t:(S.sloLines(r.slo)||[]).join('\n'),bul:1},{t:ln(r.exp).join('\n'),bul:1},{t:ln(r.kiq).join('\n'),bul:1},{t:ln(r.res).join('\n'),bul:1},{t:ln(r.ass).join('\n'),bul:1},{t:''}]));
  return {title:'SCHEME OF WORK',landscape:true,compact:true,header:[(p.school_name||'SCHOOL NAME').toUpperCase(),`${c} | ${s}${tr.term?' | '+tr.term:''}`,`Teacher: ${p.full_name||'-'}${tr.learners?' | No. of learners: '+tr.learners:''}`],tables:[{cols:[3.5,3.5,9,12,19,20,12,10,8,6],rows}],file:`Scheme of work ${c} ${s}${tr.term?' '+tr.term:''}`,...R.brand(p)}}
 const meta=(kind,c,s,term,count,title)=>({kind,title,class_name:c,subject:s,term:term||'',count:count||1});
+
+
+function coverModel(kind,pd,groups){const p=P(),H=t=>({t,b:true,fill:'F1F5FA'});
+ return {title:kind==='plans'?'LESSON PLANS':'RECORDS OF WORK',header:[(p.school_name||'SCHOOL NAME').toUpperCase(),pd.kind==='term'?'Whole term':pd.label,`Teacher: ${p.full_name||'-'}`],
+  tables:[{cols:[8,38,34,12,8],rows:[['No.','Class','Learning area','Term','Lessons'].map(H),...groups.map((g,i)=>[{t:String(i+1)},{t:g.c},{t:g.s},{t:(g.tr&&g.tr.term)||''},{t:String(g.ls.length)}])]}],file:'Cover',...R.brand(p)}}
+async function scopeOf(sel,bar){const v=sel.value,pd=bar.get(),all=(await ST.allTracks()).filter(t=>t.class_name&&t.subject).sort((a,b)=>(a.class_name+a.subject).localeCompare(b.class_name+b.subject,undefined,{numeric:true})),
+ list=v==='*'?all:all.filter(t=>t.class_name+'|||'+t.subject===v),items=[];
+ for(const t of list){const ls=(await ST.lessons(t.class_name,t.subject)).filter(l=>l.date>=pd.from&&l.date<=pd.to);items.push({c:t.class_name,s:t.subject,tr:t,ls})}
+ return {all:v==='*',pd,items}}
+async function shiftPlan(c,s,date,reason){
+ const tr=await ST.getTrack(c,s),st=await R.loadSettings(),ctx=L.ctxFor(tr,st),cal={...(st.calendar||{}),term_end:''},wd=ctx.weekdays||[];
+ const valid=d=>R.isTeaching(R.fmt(d),cal)&&(!wd.length||wd.includes(d.getDay()));
+ const ls=(await ST.lessons(c,s)).filter(l=>l.date>=date);if(!ls.length)return 0;
+ const next=d0=>{const d=R.parse(d0);let g=0;do{d.setDate(d.getDate()+1)}while(!valid(d)&&g++<400);return R.fmt(d)};
+ const dates=ls.map(l=>l.date),nd=dates.slice(1).concat([next(dates[dates.length-1])]);
+ for(const l of ls)await ST.delLesson(c,s,l.date);
+ await ST.putMany(c,s,ls.map((l,i)=>({...l,date:nd[i],moved_from:l.moved_from||l.date})));
+ const f=ls[0];await ST.putLesson(c,s,{...f,date:f.date,status:'missed',shifted:true,content:{...f.content,remark:'Not taught'+(reason?': '+reason:'')}});
+ return ls.length}
+const tagOf=l=>l.status==='taught'?'<span class="tag ok">✔ Taught</span>':l.status==='missed'?`<span class="tag no">✖ Not taught${l.shifted?'. Plan moved forward':''}</span>`:'';
 
 /* ================= 1. SETTINGS ================= */
 const DN=['Monday','Tuesday','Wednesday','Thursday','Friday'];
@@ -77,8 +97,11 @@ const se=addPage('st-settings','Settings','⚙ <span>Settings</span>',`
 <div class="panel form-panel"><h3>School logo and signature</h3><p class="muted">Choose a clear picture or a photo of your signature on white paper. The white background is removed, so it prints cleanly on the page.</p><div class="brand-grid">${tile('logo','School logo','No logo yet')}${tile('sign','Your signature','No signature yet')}</div></div>
 <div class="panel form-panel"><h3>Term dates</h3><div class="form-grid"><label>Term opens<input type="date" id="sStart"></label><label>Term closes<input type="date" id="sEnd"></label><label>Mid-term break starts<input type="date" id="sBs"></label><label>Mid-term break ends<input type="date" id="sBe"></label><label class="wide">Public holidays and closures <small class="muted">One per line, date first: 2027-04-02 Good Friday</small><textarea id="sHol" rows="3" placeholder="2027-04-02 Good Friday"></textarea></label></div></div>
 <div class="panel form-panel"><h3>My weekly timetable</h3><label>Curriculum<select id="sCur"><option value="CBC">CBC / CBE</option><option value="8-4-4">8-4-4</option></select></label>
-<div class="tt-up"><b>Have your timetable as a PDF?</b><p class="muted">Upload it and the app reads your lessons for you. Only its text is kept, squeezed to a few KB. Photos and scanned papers cannot be read.</p><input type="file" id="ttFile" accept=".pdf,application/pdf"><p class="message" id="ttMsg"></p><div id="ttRev"></div></div>
+<div class="tt-up"><b>Have your timetable as a PDF?</b><p class="muted">Upload it as a PDF or a clear, straight photo. The app reads your lessons for you. Only its text is kept, squeezed to a few KB. Photos are read on your phone and are never uploaded.</p><input type="file" id="ttFile" accept=".pdf,application/pdf,image/*"><p class="message" id="ttMsg"></p><div id="ttRev"></div>
+<div class="tt-join"><b>Does your school share a timetable code?</b><div class="actions" style="justify-content:flex-start;gap:8px;margin-top:6px"><input id="jCode" maxlength="6" placeholder="6-letter code" style="max-width:170px;text-transform:uppercase"><button class="secondary" type="button" id="jGo">Find my lessons</button></div><div id="jOut"></div></div></div>
 <p class="muted">Or build it yourself. Tap <b>Add lesson</b> under a day, then choose the time, the class and the learning area.</p><div id="sTT"></div></div>
+<div class="panel form-panel"><h3>Morning reminder</h3><p class="muted">Get a reminder at 6:30 am on school days that tells you how many lessons you have today.</p><label class="bt-chk"><input type="checkbox" id="remOn"> Remind me every school morning</label><p class="message" id="remMsg"></p></div>
+<div class="panel form-panel"><h3>For the head teacher or deputy: share one school timetable</h3><p class="muted">Upload the school's master timetable (PDF or photo) once. Teachers then type your school code in their own Settings and tap their name to get their lessons.</p><div id="shCur"></div><input type="file" id="shFile" accept=".pdf,application/pdf,image/*"><p class="message" id="shMsg"></p><div id="shOut"></div></div>
 <div class="panel form-panel"><h3>Saving files</h3><div class="form-grid"><label>Save files as<select id="sFmt"><option value="pdf">PDF (best for printing and sharing)</option><option value="docx">Word (.docx, editable)</option></select></label></div><p class="muted" id="sFolderMsg"></p><div class="actions"><button class="secondary" type="button" id="sFolder">Choose my folder</button><button class="secondary hidden" type="button" id="sFolderClear">Use Downloads instead</button></div></div>
 <div class="actions"><span class="message" id="sMsg"></span><button class="primary" type="button" id="sSave">Save settings</button></div>`,()=>loadSettingsPage());
 const $s=s=>se.querySelector(s);
@@ -98,22 +121,32 @@ function renderTT(){const host=$s('#sTT');
   row.querySelector('.tt-x').onclick=()=>{TT[d].splice(k,1);renderTT()}})}
 $s('#sCur').onchange=renderTT;
 const kb=n=>(n/1024).toFixed(1)+' KB';
-function showReview(r,orig,packed){const ms=$s('#ttMsg'),box=$s('#ttRev'),mine=r.lessons.filter(l=>l.mine).length;
- ms.textContent=`Timetable file kept as ${kb(packed)} (the PDF was ${kb(orig)}).`;
- box.innerHTML=`<div class="tt-rev"><p><b>${r.lessons.length} lessons found.</b> ${r.teacher?'Teacher on the timetable: '+esc(r.teacher)+'. ':''}${r.matched?`Your name was found in ${mine} lessons, so only those are ticked.`:'Your name was not found in the file, so every lesson is ticked. Untick any that are not yours.'}</p><div class="tt-list">${r.lessons.map((l,i)=>`<label class="tt-li"><input type="checkbox" data-i="${i}"${l.pick?' checked':''}> ${DN[l.day-1].slice(0,3)} ${esc(l.time||'')} · ${esc(l.class_name)} · ${esc(l.subject)}</label>`).join('')}</div><button class="primary" type="button" id="ttUse">Add ticked lessons to my timetable</button></div>`;
+function showReview(r,orig,packed,photo){const ms=$s('#ttMsg'),box=$s('#ttRev'),mine=r.lessons.filter(l=>l.mine).length;
+ if(packed)ms.textContent=`Timetable kept as ${kb(packed)} (the ${photo?'photo':'PDF'} was ${kb(orig)}).`;else ms.textContent='';
+ box.innerHTML=`<div class="tt-rev"><p><b>${r.lessons.length} lessons found.</b> ${r.teacher?'Teacher on the timetable: '+esc(r.teacher)+'. ':''}${r.fromSchool?'These are the lessons for your name in the school timetable.':r.matched?`Your name was found in ${mine} lessons, so only those are ticked.`:'Your name was not found in the file, so every lesson is ticked. Untick any that are not yours.'}${photo?' Photos can be misread, so check each lesson and use Add lesson for any that are missing.':''}</p><div class="tt-list">${r.lessons.map((l,i)=>`<label class="tt-li"><input type="checkbox" data-i="${i}"${l.pick?' checked':''}> ${DN[l.day-1].slice(0,3)} ${esc(l.time||'')} · ${esc(l.class_name)} · ${esc(l.subject)}</label>`).join('')}</div><button class="primary" type="button" id="ttUse">Add ticked lessons to my timetable</button></div>`;
  box.querySelector('#ttUse').onclick=()=>{const pick=[...box.querySelectorAll('input:checked')].map(c=>r.lessons[+c.dataset.i]);
   TT={1:[],2:[],3:[],4:[],5:[]};pick.forEach(l=>TT[l.day].push({time:l.time,class_name:l.class_name,subject:l.subject}));
   if(!$s('#sName').value.trim()&&r.teacher)$s('#sName').value=r.teacher;
   const sub=uniq(pick.map(l=>l.subject)),cl=uniq(pick.map(l=>l.class_name));
   box.innerHTML=`<p class="message">✔ ${pick.length} lessons added. You teach ${esc(sub.join(', ')||'-')} to ${esc(cl.join(', ')||'-')}. Check them below, then press Save settings.</p>`;renderTT()}}
+async function readTT(f,name,ms){
+ if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){await loadIndex();const buf=new Uint8Array(await f.arrayBuffer()),pages=await PGSIO.pdfPages(buf);
+  if(!pages.some(p=>p.items.length>10))throw new Error('This PDF has no readable text, so it looks like a scan. Take a clear photo of it and upload the photo, or build your timetable below.');
+  return {pages,orig:buf.length,photo:false}}
+ if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic)$/i.test(f.name)){await loadIndex();ms.textContent='Loading the picture reader (about 10 MB, only the first time)…';
+  const pages=await PGOCR.read(f,p=>{ms.textContent='Reading the picture… '+Math.round(p*100)+'%'});return {pages,orig:f.size,photo:true}}
+ throw new Error('Choose a PDF file or a photo (JPG or PNG).')}
+async function parseTT(f,name,ms){const src=await readTT(f,name,ms),r=PGTT.parse(src.pages,{name,subjects:uniq((libIdx||[]).map(x=>x.subject))});
+ if(!r.lessons.length)throw new Error(src.photo?'No lessons could be read from this photo. Use a straight, well-lit photo with the whole timetable in view, or build your timetable below.':'No lessons were found. The PDF needs the days Monday to Friday, the times, and the class and learning area in each box. You can build your timetable below instead.');
+ return {...src,r}}
 $s('#ttFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const ms=$s('#ttMsg');$s('#ttRev').innerHTML='';ms.textContent='Reading your timetable…';
- try{if(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf')throw new Error('Choose a PDF file. Photos and scanned papers cannot be read.');
-  await loadIndex();const buf=new Uint8Array(await f.arrayBuffer()),pages=await PGSIO.pdfPages(buf);
-  if(!pages.some(p=>p.items.length>10))throw new Error('This PDF has no readable text, so it looks like a scan or a photo. Please build your timetable below instead.');
-  const r=PGTT.parse(pages,{name:$s('#sName').value||P().full_name,subjects:uniq((libIdx||[]).map(x=>x.subject))});
-  if(!r.lessons.length)throw new Error('No lessons were found. The PDF needs the days Monday to Friday, the times, and the class and learning area in each box. You can build your timetable below instead.');
-  const packed=await PGTT.pack(pages);try{await ST.kvSet('ttSource',{name:f.name,at:Date.now(),orig:buf.length,packed})}catch{}
-  showReview(r,buf.length,packed.length)}catch(err){ms.textContent=friendly(err.message)}};
+ try{const {r,pages,orig,photo}=await parseTT(f,$s('#sName').value||P().full_name,ms),packed=await PGTT.pack(pages);try{await ST.kvSet('ttSource',{name:f.name,at:Date.now(),orig,packed})}catch{}
+  showReview(r,orig,packed.length,photo)}catch(err){ms.textContent=friendly(err.message)}};
+$s('#jGo').onclick=async()=>{const code=$s('#jCode').value.trim().toUpperCase(),box=$s('#jOut');if(code.length!==6){box.innerHTML='<p class="message">Type the 6-letter school code.</p>';return}box.innerHTML='<p class="muted">Looking…</p>';
+ try{const r=await api('/school/'+code);if(!r.teachers.length){box.innerHTML='<p class="message">This timetable has no teacher names, so lessons cannot be matched to you.</p>';return}
+  box.innerHTML=`<p><b>${esc(r.school_name||'School timetable')}</b>. Tap your name:</p><div class="chips">${r.teachers.map((t,i)=>`<button type="button" class="chip" data-i="${i}">${esc(t.name)} (${t.count})</button>`).join('')}</div>`;
+  box.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const t=r.teachers[+b.dataset.i],ls=r.lessons.filter(l=>l.teacher.toLowerCase()===t.name.toLowerCase()).map(l=>({...l,mine:true,pick:true}));box.innerHTML='';showReview({lessons:ls,teacher:t.name,matched:true,fromSchool:true},0,0)})}
+ catch(err){box.innerHTML=`<p class="message">${esc(friendly(err.message))}</p>`}};
 function paintTile(k){const t=se.querySelector(`.brand-tile[data-k="${k}"]`),d=B.d||{},img=t.querySelector('.bt-img');
  img.classList.toggle('hidden',!d[k]);t.querySelector('.bt-empty').classList.toggle('hidden',!!d[k]);t.querySelector('.bt-rm').classList.toggle('hidden',!d[k]);if(d[k])img.src=d[k];t.querySelector('.bt-chk input').checked=d[k+'T']!==false}
 async function applyBrand(k){const d=B.d;if(!d[k+'Raw']){delete d[k];delete d[k+'AR']}else{const o=await processImg(d[k+'Raw'],k,d[k+'T']!==false);d[k]=o.url;d[k+'AR']=o.ar}await ST.kvSet('brand',d);paintTile(k)}
@@ -131,7 +164,7 @@ async function loadSettingsPage(){
  $s('#sName').value=P().full_name||'';$s('#sSchool').value=P().school_name||'';
  $s('#sStart').value=c.term_start||'';$s('#sEnd').value=c.term_end||'';$s('#sBs').value=c.break_start||'';$s('#sBe').value=c.break_end||'';$s('#sHol').value=c.holidays_text||'';
  await loadIndex();$s('#sCur').value=/8-4-4/.test(P().curriculum||'')?'8-4-4':'CBC';TT={1:[],2:[],3:[],4:[],5:[]};(st.timetable||[]).forEach(x=>{if(TT[x.day])TT[x.day]=(x.items||[]).map(i=>({time:i.time||'',class_name:i.class_name,subject:i.subject}))});renderTT();
- $s('#sFmt').value=PGF.fmt();paintTile('logo');paintTile('sign');folderMsg();renderGuide()}
+ $s('#sFmt').value=PGF.fmt();paintTile('logo');paintTile('sign');folderMsg();renderGuide();remInit();shLoad()}
 async function folderMsg(){const n=await PGF.folderName().catch(()=>'');$s('#sFolderMsg').textContent=PGF.canFolder()?(n?'Your files are saved into the folder: '+n+'. Each class gets its own sub-folder.':'Choose a folder once and every file you save goes there, in a sub-folder for each class.'):'On a phone, saved files go to your Downloads folder. You can move them from there.';$s('#sFolder').classList.toggle('hidden',!PGF.canFolder());$s('#sFolderClear').classList.toggle('hidden',!n)}
 $s('#sFolder').onclick=async()=>{try{await PGF.chooseFolder();folderMsg()}catch(e){if(e&&e.name!=='AbortError')toast(friendly(e.message))}};
 $s('#sFolderClear').onclick=async()=>{await PGF.clearFolder();folderMsg()};
@@ -142,6 +175,28 @@ $s('#sSave').onclick=async()=>{const msg=$s('#sMsg');msg.textContent='Saving…'
   const st0=await R.loadSettings(true),timetable=[1,2,3,4,5].map(d=>({day:d,items:TT[d].filter(r=>r.class_name&&r.subject).map(r=>({class_name:r.class_name,subject:r.subject,time:r.time||''}))}));
   await api('/settings',{method:'PUT',body:JSON.stringify({calendar:{term_start:$s('#sStart').value,term_end:$s('#sEnd').value,break_start:$s('#sBs').value,break_end:$s('#sBe').value,holidays_text:$s('#sHol').value},timetable,curriculum_notes:st0.curriculum_notes||''})});
   R.settings=await api('/settings');PGF.setFmt($s('#sFmt').value);msg.textContent='Saved.';toast('Settings saved');renderGuide()}catch(e){msg.textContent=friendly(e.message)}};
+
+/* ---- school timetable (head teacher) ---- */
+let shPending=null;
+async function shLoad(){const box=$s('#shCur');try{const m=await api('/school/mine');box.innerHTML=m.none?'':`<p class="message">✔ Published: code <b class="code">${esc(m.code)}</b> · ${m.count} lessons · ${m.teachers.length} teachers. Upload a new file below to update it.</p>`}catch{box.innerHTML=''}}
+$s('#shFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const ms=$s('#shMsg'),out=$s('#shOut');out.innerHTML='';ms.textContent='Reading the timetable…';
+ try{const {r,photo}=await parseTT(f,'',ms),named=r.lessons.filter(l=>l.teacher),ts=uniq(named.map(l=>l.teacher));shPending=r.lessons.map(l=>({day:l.day,time:l.time,class_name:l.class_name,subject:l.subject,teacher:l.teacher}));
+  ms.textContent='';out.innerHTML=`<p><b>${r.lessons.length} lessons</b> found, ${named.length} with a teacher name (${ts.length} teachers: ${esc(ts.slice(0,12).join(', '))}${ts.length>12?'…':''}).${named.length<r.lessons.length/2?' Many lessons have no teacher name, so teachers may not find all of theirs.':''}${photo?' This was read from a photo, so mistakes are possible.':''}</p><button class="primary" type="button" id="shPub">Publish for my teachers</button>`;
+  $s('#shPub').onclick=async()=>{ms.textContent='Publishing…';try{const p=await api('/school',{method:'POST',body:JSON.stringify({school_name:$s('#sSchool').value.trim()||P().school_name||'',lessons:shPending})});out.innerHTML=`<p class="message">✔ Published. Your school code is <b class="code">${esc(p.code)}</b>. Give it to your teachers. They open Settings, type it under My weekly timetable, and tap their name.</p>`;ms.textContent='';shLoad()}catch(err){ms.textContent=friendly(err.message)}}}
+ catch(err){ms.textContent=friendly(err.message)}};
+/* ---- morning reminder ---- */
+const u8key=b=>{b=String(b).replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';const r=atob(b),u=new Uint8Array(r.length);for(let i=0;i<r.length;i++)u[i]=r.charCodeAt(i);return u};
+async function remInit(){const cb=$s('#remOn'),m=$s('#remMsg');m.textContent='';
+ if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)){cb.disabled=true;m.textContent='Reminders are not available in this browser. On an iPhone, first add the app to your Home Screen, then open it from there.';return}
+ try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();cb.checked=!!sub&&Notification.permission==='granted'}catch{}}
+$s('#remOn').onchange=async e=>{const cb=e.target,m=$s('#remMsg');m.textContent='';
+ try{const reg=await navigator.serviceWorker.ready;
+  if(!cb.checked){const sub=await reg.pushManager.getSubscription();if(sub){try{await api('/push/unsubscribe',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})})}catch{}await sub.unsubscribe()}m.textContent='Reminder switched off.';return}
+  const perm=await Notification.requestPermission();if(perm!=='granted'){cb.checked=false;m.textContent='Notifications are blocked. Allow notifications for this app in your phone or browser settings, then try again.';return}
+  const k=await api('/push/key');if(!k.key){cb.checked=false;m.textContent='Morning reminders have not been switched on by the administrator yet.';return}
+  let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8key(k.key)});
+  await api('/push/subscribe',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})});m.textContent='✔ You will get a reminder at 6:30 am on school days.'}
+ catch(err){cb.checked=false;m.textContent=friendly(err.message)}};
 
 /* ================= 2. SCHEMES OF WORK ================= */
 let libIdx=null,loaded=null;const gradeCache={};
@@ -236,19 +291,22 @@ const pl=addPage('st-plans','Lesson plans','✎ <span>Lesson plans</span>',`
 <div class="panel form-panel" id="plBody"></div>`,()=>loadPlans());
 const $p=s=>pl.querySelector(s);let plBar=null;
 async function loadPlans(){const host=$p('#plBody'),tr=await ST.allTracks();if(!tr.filter(t=>t.class_name&&t.subject).length){noClass(host);plBar=null;return}
- if(!plBar||!host.querySelector('#plSel')){host.innerHTML=`<label>Class and learning area<select id="plSel"></select></label><div id="plPeriod"></div><div id="plSum" class="muted"></div><div class="q-bar-btns"><button class="primary" id="plSave" type="button">⬇ Save to my folder</button><button class="secondary" id="plView" type="button">Preview, PDF or Word</button><button class="secondary" id="plShare" type="button">↗ Share</button></div><div id="plList" class="pl-list"></div>
+ if(!plBar||!host.querySelector('#plSel')){host.innerHTML=`<label>Class and learning area<select id="plSel"></select></label><div id="plPeriod"></div><div id="plSum" class="muted"></div><div class="q-bar-btns"><button class="primary" id="plSave" type="button">⬇ Save to my folder</button><button class="secondary" id="plView" type="button">Preview, PDF or Word</button><button class="secondary" id="plShare" type="button">↗ Share</button></div><label class="bt-chk"><input type="checkbox" id="plCover"> Add a cover page (contents of the file)</label><div id="plList" class="pl-list"></div>
  <details class="q-more"><summary>Need a lesson on a different topic?</summary><div class="form-grid"><label>Lesson date<input type="date" id="pcDate"></label><label class="wide">Topic or request<textarea id="pcReq" rows="2" maxlength="600" placeholder="e.g. Adding mixed fractions, with group work"></textarea></label></div><div class="actions"><span class="message" id="pcMsg"></span><button class="secondary" type="button" id="pcGo">Write this lesson</button></div></details>`;
   plBar=periodBar($p('#plPeriod'),showPlans);$p('#plSel').onchange=showPlans;$p('#plSave').onclick=()=>doPlans('save');$p('#plView').onclick=()=>doPlans('view');$p('#plShare').onclick=()=>doPlans('share');$p('#pcGo').onclick=customLesson;$p('#pcDate').value=today()}
- await classSelect($p('#plSel'),plKeep);plKeep='';showPlans()}
-async function plData(){const [c,s]=$p('#plSel').value.split('|||'),pd=plBar.get(),tr=await ST.getTrack(c,s),ls=(await ST.lessons(c,s)).filter(l=>l.date>=pd.from&&l.date<=pd.to);return {c,s,pd,tr,ls}}
-async function showPlans(){const {c,s,pd,ls}=await plData();
- $p('#plSum').textContent=ls.length?`${ls.length} lesson plan${ls.length>1?'s':''} · ${pd.label}`:`No lesson plans for ${pd.label}.`;
- $p('#plList').innerHTML=ls.map(l=>`<button type="button" class="q-hist" data-d="${esc(l.date)}"><b>Lesson ${l.lesson_no}${l.week_no?' · Week '+l.week_no:''}</b><small>${esc(R.longDate(l.date))}</small><span>${esc(l.content.sub_strand||l.request||'')}</span></button>`).join('');
- $p('#plList').querySelectorAll('.q-hist').forEach(b=>b.onclick=()=>{const l=ls.find(x=>x.date===b.dataset.d);R.showModal(R.lessonModel(l,P()),meta('lesson-plan',c,s,l.term,1,`Lesson plan ${l.lesson_no} ${c} ${s}`))})}
-async function doPlans(how){const {c,s,pd,tr,ls}=await plData();if(!ls.length){toast('There are no lesson plans in this period.');return}
- const ms=lessonModels(ls,P(),`Lesson plans ${c} ${s} - ${pd.file}`),mt=meta('lesson-plan',c,s,tr&&tr.term,ls.length,`Lesson plans ${c} ${s} (${pd.label})`);
- if(how==='view')R.showModal(ms,mt);else if(how==='share')R.shareDoc(ms,PGF.fmt(),mt);else saveDoc(ms,mt,c+' '+s)}
-async function customLesson(){const [c,s]=$p('#plSel').value.split('|||'),date=$p('#pcDate').value,req=$p('#pcReq').value.trim(),msg=$p('#pcMsg'),b=$p('#pcGo');
+ await classSelect($p('#plSel'),plKeep,true);plKeep='';showPlans()}
+const oneSel=()=>$p('#plSel').value;
+async function showPlans(){const {all,pd,items}=await scopeOf($p('#plSel'),plBar),flat=items.flatMap(i=>i.ls.map(l=>({i,l}))).sort((a,b)=>a.l.date<b.l.date?-1:a.l.date>b.l.date?1:(a.i.c+a.i.s)<(b.i.c+b.i.s)?-1:1);
+ $p('#plCover').checked=pd.kind==='month'||pd.kind==='term'||all;
+ $p('#plSum').textContent=flat.length?`${flat.length} lesson plan${flat.length>1?'s':''} · ${pd.label}`:`No lesson plans for ${pd.label}.`;
+ $p('#plList').innerHTML=flat.map((x,n)=>`<button type="button" class="q-hist" data-n="${n}"><b>${all?esc(x.i.c+' · '+x.i.s)+' · ':''}Lesson ${x.l.lesson_no}${x.l.week_no?' · Week '+x.l.week_no:''}</b><small>${esc(R.longDate(x.l.date))}</small><span>${esc(x.l.content.sub_strand||x.l.request||'')} ${tagOf(x.l)}</span></button>`).join('');
+ $p('#plList').querySelectorAll('.q-hist').forEach(b=>b.onclick=()=>{const x=flat[+b.dataset.n];R.showModal(R.lessonModel(x.l,P()),meta('lesson-plan',x.i.c,x.i.s,x.l.term,1,`Lesson plan ${x.l.lesson_no} ${x.i.c} ${x.i.s}`))})}
+async function doPlans(how){const {all,pd,items}=await scopeOf($p('#plSel'),plBar),used=items.filter(i=>i.ls.length);if(!used.length){toast('There are no lesson plans in this period.');return}
+ const ms=[];used.forEach(i=>ms.push(...i.ls.map(l=>R.lessonModel(l,P()))));if($p('#plCover').checked)ms.unshift(coverModel('plans',pd,used));
+ const name=all?'All classes':used[0].c+' '+used[0].s,n=used.reduce((a,i)=>a+i.ls.length,0);ms[0].file=`Lesson plans ${name} - ${pd.file}`;
+ const mt=meta('lesson-plan',all?'':used[0].c,all?'':used[0].s,used[0].tr&&used[0].tr.term,n,`Lesson plans ${name} (${pd.label})`);
+ if(how==='view')R.showModal(ms,mt);else if(how==='share')R.shareDoc(ms,PGF.fmt(),mt);else saveDoc(ms,mt,name)}
+async function customLesson(){const [c,s]=$p('#plSel').value.split('|||');if(c==='*'){$p('#pcMsg').textContent='Choose one class first.';return}const _x=0,date=$p('#pcDate').value,req=$p('#pcReq').value.trim(),msg=$p('#pcMsg'),b=$p('#pcGo');
  if(!date){msg.textContent='Choose the lesson date.';return}if(req.length<4){msg.textContent='Write the topic or request.';return}
  b.disabled=true;msg.textContent='Writing the lesson…';
  try{await L.ai(c,s,date,req,null);msg.textContent='Done. The lesson is saved for '+R.longDate(date)+'.';$p('#pcReq').value='';showPlans()}catch(e){msg.textContent=friendly(e.message)}finally{b.disabled=false}}
@@ -266,11 +324,16 @@ async function loadToday(){const st=await R.loadSettings(true);if(!$t('#tDate').
  const seen=new Set(),miss=missing.filter(i=>{const k=ST.tkey(i.class_name,i.subject);if(seen.has(k))return false;seen.add(k);return true});
  let h=`<h3 class="t-day">${esc(R.longDate(date))}</h3>`;
  if(!ls.length&&!miss.length){const tr=await ST.allTracks();h+=tr.length?`<p class="muted">${R.isTeaching(date,st.calendar)?'No lessons are planned for this day.':'This is not a teaching day in your calendar (weekend, holiday, break or outside term).'}</p>`:'<div class="empty-card"><b>No lesson plans yet</b><p class="muted">Create your termly lesson plans first. They will then show here on their dates.</p><button class="primary" id="tGoSch" type="button">Go to Schemes of work</button></div>'}
- h+=ls.map((l,i)=>`<div class="t-row"><div><b>${timeOf(l)?esc(timeOf(l))+' · ':''}${esc(l.class_name)} · ${esc(l.subject)}</b><small class="muted">Lesson ${l.lesson_no}${l.week_no?' · Week '+l.week_no:''}${l.content.sub_strand?' · '+esc(l.content.sub_strand):''}</small></div><div class="q-bar-btns"><button class="primary" data-o="${i}" type="button">Open</button><button class="secondary" data-s="${i}" type="button">⬇ Save</button></div></div>`).join('');
+ h+=ls.map((l,i)=>`<div class="t-row"><div><b>${timeOf(l)?esc(timeOf(l))+' · ':''}${esc(l.class_name)} · ${esc(l.subject)}</b><small class="muted">Lesson ${l.lesson_no}${l.week_no?' · Week '+l.week_no:''}${l.content.sub_strand?' · '+esc(l.content.sub_strand):''}</small>${tagOf(l)}</div><div class="t-btns"><div class="q-bar-btns"><button class="primary" data-o="${i}" type="button">Open</button><button class="secondary" data-s="${i}" type="button">⬇ Save</button></div><div class="q-bar-btns">${l.status==='missed'?(l.shifted?'':`<button class="secondary" data-u="${i}" type="button">Undo</button>`):`<button class="secondary ok" data-t="${i}" type="button">${l.status==='taught'?'✔ Taught (undo)':'✔ Taught'}</button><button class="secondary no" data-n="${i}" type="button">✖ Not taught</button>`}</div></div></div>`).join('');
  h+=miss.map(i=>`<div class="t-row"><div><b>${i.time?esc(i.time)+' · ':''}${esc(i.class_name)} · ${esc(i.subject)}</b><small class="muted">No lesson plan yet. Create the termly plan for this class.</small></div><button class="secondary" data-m="1" type="button">Create plan</button></div>`).join('');
  box.innerHTML=h;const g=box.querySelector('#tGoSch');if(g)g.onclick=()=>go('st-schemes');
  box.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>go('st-schemes'));
  box.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const l=ls[+b.dataset.o];R.showModal(R.lessonModel(l,P()),meta('lesson-plan',l.class_name,l.subject,l.term,1,`Lesson plan ${l.lesson_no} ${l.class_name} ${l.subject}`))});
+ box.querySelectorAll('[data-t]').forEach(b=>b.onclick=async()=>{const l=ls[+b.dataset.t];if(l.status==='taught'){delete l.status;if(l.content.remark==='Taught')l.content.remark=''}else{l.status='taught';if(!l.content.remark||/^Not taught/.test(l.content.remark))l.content.remark='Taught'}await ST.putLesson(l.class_name,l.subject,l);loadToday()});
+ box.querySelectorAll('[data-u]').forEach(b=>b.onclick=async()=>{const l=ls[+b.dataset.u];delete l.status;l.content.remark='';await ST.putLesson(l.class_name,l.subject,l);loadToday()});
+ box.querySelectorAll('[data-n]').forEach(b=>b.onclick=async()=>{const l=ls[+b.dataset.n],why=prompt('Why was this lesson not taught? You can leave this empty.');if(why===null)return;
+  if(confirm('Move this lesson and all the lessons after it to the next lesson days?\n\nOK = move the plan forward\nCancel = only mark it as not taught')){const n=await shiftPlan(l.class_name,l.subject,l.date,why.trim());toast(n+' lessons moved forward.')}
+  else{l.status='missed';l.content.remark='Not taught'+(why.trim()?': '+why.trim():'');await ST.putLesson(l.class_name,l.subject,l)}loadToday()});
  box.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const l=ls[+b.dataset.s];saveDoc(R.lessonModel(l,P()),meta('lesson-plan',l.class_name,l.subject,l.term,1,`Lesson plan ${l.lesson_no} ${l.class_name} ${l.subject}`),l.class_name+' '+l.subject)})}
 async function saveRange(from,to,label){const ls=await dayLessons(from,to);if(!ls.length){toast('There are no lesson plans for '+label+'.');return}
  const ms=lessonModels(ls,P(),`Lesson plans ${label}`);saveDoc(ms,meta('lesson-plan','','',ls[0].term,ls.length,`Lesson plans (${label})`),'')}
@@ -286,16 +349,18 @@ const rc=addPage('st-records','Records of work','📋 <span>Records of work</spa
 <div class="panel form-panel" id="rcBody"></div>`,()=>loadRecords());
 const $r=s=>rc.querySelector(s);let rcBar=null;
 async function loadRecords(){const host=$r('#rcBody'),tr=await ST.allTracks();if(!tr.filter(t=>t.class_name&&t.subject).length){noClass(host);rcBar=null;return}
- if(!rcBar||!host.querySelector('#rcSel')){host.innerHTML=`<label>Class and learning area<select id="rcSel"></select></label><div id="rcPeriod"></div><div class="q-bar-btns"><button class="primary" id="rcSave" type="button">⬇ Save to my folder</button><button class="secondary" id="rcView" type="button">Preview, PDF or Word</button><button class="secondary" id="rcShare" type="button">↗ Share</button></div><div id="rcTable"></div>`;
+ if(!rcBar||!host.querySelector('#rcSel')){host.innerHTML=`<label>Class and learning area<select id="rcSel"></select></label><div id="rcPeriod"></div><div class="q-bar-btns"><button class="primary" id="rcSave" type="button">⬇ Save to my folder</button><button class="secondary" id="rcView" type="button">Preview, PDF or Word</button><button class="secondary" id="rcShare" type="button">↗ Share</button></div><label class="bt-chk"><input type="checkbox" id="rcCover"> Add a cover page (contents of the file)</label><div id="rcTable"></div>`;
   rcBar=periodBar($r('#rcPeriod'),showRecords);$r('#rcSel').onchange=showRecords;$r('#rcSave').onclick=()=>doRec('save');$r('#rcView').onclick=()=>doRec('view');$r('#rcShare').onclick=()=>doRec('share')}
- await classSelect($r('#rcSel'));showRecords()}
-async function rcData(){const [c,s]=$r('#rcSel').value.split('|||'),pd=rcBar.get(),tr=await ST.getTrack(c,s),ls=(await ST.lessons(c,s)).filter(l=>l.date>=pd.from&&l.date<=pd.to);return {c,s,pd,tr,ls}}
-async function showRecords(){const {c,s,pd,ls}=await rcData();
- $r('#rcTable').innerHTML=ls.length?`<p class="muted">${ls.length} lesson${ls.length>1?'s':''} · ${esc(pd.label)}</p><div class="adm-scroll"><table class="adm-t"><tr><th>Wk</th><th>Date</th><th>Sub-strand / topic</th><th>Remark (what was taught)</th></tr>${ls.map(l=>`<tr><td>${l.week_no||''}</td><td>${esc(fd(l.date))}</td><td>${esc(l.content.sub_strand||'')}</td><td><input class="rr" data-d="${esc(l.date)}" maxlength="300" value="${esc(l.content.remark||'')}" placeholder="e.g. Taught"></td></tr>`).join('')}</table></div>`:`<p class="muted">No lessons in ${esc(pd.label)}.</p>`;
- $r('#rcTable').querySelectorAll('.rr').forEach(i=>i.onchange=async()=>{const l=await ST.getLesson(c,s,i.dataset.d);if(!l)return;l.content.remark=i.value.slice(0,300);await ST.putLesson(c,s,l);toast('Saved')})}
-async function doRec(how){const {c,s,pd,tr,ls}=await rcData();if(!ls.length){toast('There are no lessons in this period.');return}
- const m=recModel(c,s,tr,ls,pd),mt=meta('record',c,s,tr&&tr.term,ls.length,`Records of work ${c} ${s} (${pd.label})`);
- if(how==='view')R.showModal(m,mt);else if(how==='share')R.shareDoc(m,PGF.fmt(),mt);else saveDoc(m,mt,c+' '+s)}
+ await classSelect($r('#rcSel'),null,true);showRecords()}
+async function showRecords(){const {all,pd,items}=await scopeOf($r('#rcSel'),rcBar),flat=items.flatMap(i=>i.ls.map(l=>({i,l}))).sort((a,b)=>a.l.date<b.l.date?-1:a.l.date>b.l.date?1:(a.i.c+a.i.s)<(b.i.c+b.i.s)?-1:1);
+ $r('#rcCover').checked=pd.kind==='month'||pd.kind==='term'||all;
+ $r('#rcTable').innerHTML=flat.length?`<p class="muted">${flat.length} lesson${flat.length>1?'s':''} · ${esc(pd.label)}</p><div class="adm-scroll"><table class="adm-t"><tr><th>Wk</th><th>Date</th>${all?'<th>Class</th>':''}<th>Sub-strand / topic</th><th>Remark (what was taught)</th></tr>${flat.map(x=>`<tr><td>${x.l.week_no||''}</td><td>${esc(fd(x.l.date))}</td>${all?`<td>${esc(x.i.c+' · '+x.i.s)}</td>`:''}<td>${esc(x.l.content.sub_strand||'')}</td><td><input class="rr" data-c="${esc(x.i.c)}" data-s="${esc(x.i.s)}" data-d="${esc(x.l.date)}" maxlength="300" value="${esc(x.l.content.remark||'')}" placeholder="e.g. Taught"></td></tr>`).join('')}</table></div>`:`<p class="muted">No lessons in ${esc(pd.label)}.</p>`;
+ $r('#rcTable').querySelectorAll('.rr').forEach(i=>i.onchange=async()=>{const l=await ST.getLesson(i.dataset.c,i.dataset.s,i.dataset.d);if(!l)return;l.content.remark=i.value.slice(0,300);await ST.putLesson(i.dataset.c,i.dataset.s,l);toast('Saved')})}
+async function doRec(how){const {all,pd,items}=await scopeOf($r('#rcSel'),rcBar),used=items.filter(i=>i.ls.length);if(!used.length){toast('There are no lessons in this period.');return}
+ const ms=used.map(i=>recModel(i.c,i.s,i.tr,i.ls,pd));if($r('#rcCover').checked)ms.unshift(coverModel('records',pd,used));
+ const name=all?'All classes':used[0].c+' '+used[0].s,n=used.reduce((a,i)=>a+i.ls.length,0);ms[0].file=`Records of work ${name} - ${pd.file}`;
+ const mt=meta('record',all?'':used[0].c,all?'':used[0].s,used[0].tr&&used[0].tr.term,n,`Records of work ${name} (${pd.label})`);
+ if(how==='view')R.showModal(ms,mt);else if(how==='share')R.shareDoc(ms,PGF.fmt(),mt);else saveDoc(ms,mt,name)}
 
 /* ================= help, tour and page hints ================= */
 const HINTS={'st-settings':'Step 1 of 3. Fill this in once. Then go to Schemes of work.','st-schemes':'Step 2 of 3. Choose a scheme, check your class details, then press Create termly lesson plans.','st-plans':'Your termly plans are here. Choose a period, then save them to your folder.','st-today':'Step 3 of 3. Your lessons for the day appear here from your termly plan.','st-records':'Type a short remark after each lesson, then save your record of work.'};
@@ -321,6 +386,15 @@ function tour(){let i=0;const ov=document.createElement('div');ov.className='tou
   const b=ov.querySelector('#tBack'),sk=ov.querySelector('#tSkip');if(b)b.onclick=()=>{i--;draw()};if(sk)sk.onclick=()=>done(false);ov.querySelector('#tNext2').onclick=()=>last?done(true):(i++,draw())};draw()}
 hp.querySelector('#hTour').onclick=tour;
 
+
+async function backupNudge(tr){if(!tr.length)return;let last=0,first=0,snooze=0;try{last=(await ST.kvGet('lastBackup'))||0;first=(await ST.kvGet('firstUse'))||0;snooze=(await ST.kvGet('backupSnooze'))||0}catch{}
+ const now=Date.now();if(!first){first=now;try{await ST.kvSet('firstUse',first)}catch{}}
+ if(now-(last||first)<(last?30:14)*864e5||now<snooze||document.querySelector('#bkBar'))return;
+ const bar=document.createElement('div');bar.id='bkBar';bar.className='banner';bar.innerHTML=`<span>💾 ${last?'It has been a month since your last backup.':'You have not saved a backup yet.'} Save one now so you never lose your lesson plans.</span><button class="primary" id="bkNow" type="button">Save backup</button><button class="secondary" id="bkLater" type="button">Later</button>`;
+ document.querySelector('.topbar').after(bar);
+ bar.querySelector('#bkNow').onclick=async()=>{const o=await ST.exportAll();PGF.download(new Blob([JSON.stringify(o)],{type:'application/json'}),'TeacherPro-backup-'+today()+'.json');await ST.kvSet('lastBackup',Date.now());bar.remove();toast('Backup saved. Keep the file somewhere safe, for example in Google Drive.')};
+ bar.querySelector('#bkLater').onclick=async()=>{await ST.kvSet('backupSnooze',Date.now()+7*864e5);bar.remove()}}
+
 /* ================= navigation and start ================= */
 function buildNav(){
  document.querySelectorAll('.sidebar .nav[data-page="home"],.sidebar .nav[data-page="create"],.sidebar .nav[data-page="library"],.sidebar .nav[data-page="profile"]').forEach(n=>n.remove());
@@ -335,7 +409,7 @@ async function start(){
  await B.load();
  let tr=[];try{tr=await ST.allTracks()}catch{}
  go(!(P().full_name&&P().school_name)?'st-settings':tr.length?'st-today':'st-schemes');
- let seen=1;try{seen=await ST.kvGet('tour')}catch{}if(!seen&&!tr.length)tour()}
+ let seen=1;try{seen=await ST.kvGet('tour')}catch{}if(!seen&&!tr.length)tour();backupNudge(tr)}
 const _show=window.showApp;
 window.showApp=function(){_show.apply(this,arguments);start()};
 })();

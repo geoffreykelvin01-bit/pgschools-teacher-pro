@@ -40,6 +40,7 @@
 <p class="muted">The app's built-in files are fixed when it is deployed, so schemes added here are stored securely and shown alongside them straight away. To bake them in permanently, download the merged library, replace <code>public/library/</code> in your project with it, and deploy. Then delete the added schemes above so nothing appears twice.</p>
 <div class="actions"><span class="message" id="exMsg"></span><button type="button" class="secondary" id="exBtn">⬇ Download merged library (.zip)</button></div>
 </section>
+<section class="panel adm-card"><h3>Morning reminders (one-time setup)</h3><p class="muted">Teachers can switch on a 6:30 am reminder. Press the button, then in Cloudflare open your worker, Settings, Variables and Secrets. Add <b>VAPID_PUBLIC</b> as text and <b>VAPID_PRIVATE</b> as a secret, then deploy again. Do this once. Making new keys later stops the old reminders.</p><div class="actions"><span class="message" id="vapidMsg"></span><button type="button" class="secondary" id="vapidBtn">Make reminder keys</button></div><textarea id="vapidOut" class="hidden" rows="4" readonly style="width:100%;margin-top:8px"></textarea></section>
 </div>
 </main>
 <div id="toast" class="toast"></div>

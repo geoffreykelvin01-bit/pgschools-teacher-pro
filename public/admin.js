@@ -214,4 +214,5 @@ $('#fileIn').addEventListener('change',e=>{if(e.target.files.length)handleFiles(
   g.classList.add('hidden');$('#adminApp').classList.remove('hidden');await loadAll();loadStats();searchUsers();
  }catch(e){msg.textContent=e.message}
 })();
+document.addEventListener('click',async e=>{if(e.target.id!=='vapidBtn')return;const m=document.querySelector('#vapidMsg'),o=document.querySelector('#vapidOut');m.textContent='Making keys…';try{const k=await api('/admin/vapid');o.value='VAPID_PUBLIC (text):\n'+k.public+'\n\nVAPID_PRIVATE (secret):\n'+k.private;o.classList.remove('hidden');m.textContent='Copy both values now. They are not stored anywhere.'}catch(err){m.textContent=err.message}});
 })();

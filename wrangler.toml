@@ -16,3 +16,7 @@ run_worker_first = ["/api/*", "/s/*"]
 binding = "DB"
 database_name = "pgschools-teacher-pro"
 database_id = "d41a3095-5d75-4a05-9139-ad4381c159c1"
+
+# Morning reminder at 06:30 Nairobi time (03:30 UTC), Monday to Friday
+[triggers]
+crons = ["30 3 * * 1-5"]

@@ -1,4 +1,5 @@
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
+import {makeKeys,sendTickle} from './push.js';
 const uid = () => crypto.randomUUID();
 const enc = new TextEncoder();
 async function digest(value){const b=await crypto.subtle.digest('SHA-256',enc.encode(value));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
@@ -145,6 +146,22 @@ async function api(req,env){const url=new URL(req.url), path=url.pathname, metho
    await env.DB.prepare('DELETE FROM history WHERE user_id=? AND id NOT IN (SELECT id FROM history WHERE user_id=? ORDER BY created_at DESC LIMIT 100)').bind(user.id,user.id).run()}catch{}
   return json({ok:true,id})}
  { const hm=path.match(/^\/api\/history\/([\w-]+)$/);if(hm&&method==='DELETE'){try{await env.DB.prepare('DELETE FROM history WHERE id=? AND user_id=?').bind(hm[1],user.id).run()}catch{}return json({ok:true})} }
+
+ if(path==='/api/push/key'&&method==='GET')return json({key:env.VAPID_PUBLIC||''});
+ if(path==='/api/push/subscribe'&&method==='POST'){const b=await body(req)||{},ep=String(b.endpoint||'');if(!/^https:\/\/[^\s]{10,700}$/.test(ep))return json({error:'This phone did not give a valid reminder address.'},400);
+  try{await env.DB.prepare('INSERT INTO push_subs(endpoint,user_id) VALUES(?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id').bind(ep,user.id).run()}catch{return json({error:'Reminders are not ready on the server yet. Ask the administrator to run 0011_push_school.sql.'},500)}return json({ok:true})}
+ if(path==='/api/push/unsubscribe'&&method==='POST'){const b=await body(req)||{};try{await env.DB.prepare('DELETE FROM push_subs WHERE endpoint=? AND user_id=?').bind(String(b.endpoint||''),user.id).run()}catch{}return json({ok:true})}
+ const cleanLessons=a=>(Array.isArray(a)?a:[]).slice(0,1500).map(l=>({day:Math.min(5,Math.max(1,parseInt(l.day)||0)),time:/^([01]\d|2[0-3]):[0-5]\d$/.test(String(l.time||''))?String(l.time):'',class_name:String(l.class_name||'').trim().slice(0,40),subject:String(l.subject||'').trim().slice(0,60),teacher:String(l.teacher||'').trim().slice(0,40)})).filter(l=>l.day&&l.class_name&&l.subject);
+ const teachersOf=ls=>{const m=new Map();for(const l of ls){if(!l.teacher)continue;const k=l.teacher.toLowerCase(),e=m.get(k)||{name:l.teacher,count:0};e.count++;m.set(k,e)}return [...m.values()].sort((a,b)=>b.count-a.count)};
+ if(path==='/api/school/mine'&&method==='GET'){try{const r=await env.DB.prepare('SELECT code,school_name,lessons_json,updated_at FROM school_timetables WHERE owner_id=?').bind(user.id).first();if(!r)return json({none:true});const ls=JSON.parse(r.lessons_json);return json({code:r.code,school_name:r.school_name,count:ls.length,teachers:teachersOf(ls),updated_at:r.updated_at})}catch{return json({none:true})}}
+ if(path==='/api/school'&&method==='POST'){const b=await body(req)||{},ls=cleanLessons(b.lessons);if(ls.length<3)return json({error:'Fewer than 3 lessons were found. Check the timetable and try again.'},400);
+  try{let r=await env.DB.prepare('SELECT code FROM school_timetables WHERE owner_id=?').bind(user.id).first();let code=r&&r.code;
+   if(!code){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',rnd=crypto.getRandomValues(new Uint8Array(6));code=[...rnd].map(x=>A[x%A.length]).join('');await env.DB.prepare('INSERT INTO school_timetables(code,owner_id,school_name,lessons_json) VALUES(?,?,?,?)').bind(code,user.id,String(b.school_name||'').slice(0,100),JSON.stringify(ls)).run()}
+   else await env.DB.prepare('UPDATE school_timetables SET school_name=?,lessons_json=?,updated_at=CURRENT_TIMESTAMP WHERE owner_id=?').bind(String(b.school_name||'').slice(0,100),JSON.stringify(ls),user.id).run();
+   return json({ok:true,code,count:ls.length,teachers:teachersOf(ls)})}catch{return json({error:'The school timetable is not ready on the server yet. Ask the administrator to run 0011_push_school.sql.'},500)}}
+ if(path==='/api/school'&&method==='DELETE'){try{await env.DB.prepare('DELETE FROM school_timetables WHERE owner_id=?').bind(user.id).run()}catch{}return json({ok:true})}
+ { const sm=path.match(/^\/api\/school\/([A-Za-z0-9]{6})$/);if(sm&&method==='GET'){let r=null;try{r=await env.DB.prepare('SELECT school_name,lessons_json FROM school_timetables WHERE code=?').bind(sm[1].toUpperCase()).first()}catch{}
+  if(!r)return json({error:'That school code was not found. Check the six letters and numbers.'},404);const ls=JSON.parse(r.lessons_json);return json({school_name:r.school_name,lessons:ls,teachers:teachersOf(ls)})} }
  if(path==='/api/ai/lesson'&&method==='POST'){
   if(!env.GEMINI_API_KEY)return json({error:'The lesson writer is not set up yet. Please contact the developer.'},503);
   const b=await body(req)||{};
@@ -383,6 +400,7 @@ async function libraryRoutes(req,env,user,path,method){
  if(path!=='/api/admin/me'){try{await env.DB.prepare('SELECT 1 FROM library_store LIMIT 1').first()}catch{return json({error:'Storage table is missing. In Cloudflare open D1, then pgschools-teacher-pro, then Console, and run the 0010_library_store.sql file once.'},500)}}
  if(path==='/api/admin/me')return json({admin:isAdmin(env,user),email:user.email});
  if(!isAdmin(env,user))return json({error:'This account is not an administrator. Add its email to ADMIN_EMAILS in wrangler.toml and redeploy.'},403);
+ if(path==='/api/admin/vapid'&&method==='GET')return json(await makeKeys());
  if(path==='/api/admin/identify'&&method==='POST'){
   if(!env.GEMINI_API_KEY)return json({error:'The AI key (GEMINI_API_KEY) is not set, so the AI could not be used.'},503);
   const b=await body(req)||{};const list=(Array.isArray(b.items)?b.items:[b]).slice(0,20);if(!list.length)return json({results:[]});
@@ -415,4 +433,5 @@ async function libraryRoutes(req,env,user,path,method){
   Object.assign(e,{curriculum,grade,subject,term,label});await writeLibIndex(env,idx);return json({ok:true,entry:e})}
  return json({error:'Not found.'},404);
 }
-export default {async fetch(req,env){const url=new URL(req.url);if(url.pathname.startsWith('/api/')){try{return await api(req,env)}catch(e){console.error(e);return json({error:'Something went wrong. Please try again.'},500)}}if(url.pathname.startsWith('/s/'))return env.ASSETS.fetch(new Request(new URL('/share.html',url),req));return env.ASSETS.fetch(req)}};
+export default {async scheduled(event,env,ctx){ctx.waitUntil((async()=>{if(!env.VAPID_PUBLIC||!env.VAPID_PRIVATE)return;let subs=[];try{subs=(await env.DB.prepare('SELECT endpoint FROM push_subs LIMIT 5000').all()).results||[]}catch{return}
+ for(let i=0;i<subs.length;i+=20){await Promise.all(subs.slice(i,i+20).map(async s=>{try{const r=await sendTickle(s.endpoint,env);if(r.status===404||r.status===410)await env.DB.prepare('DELETE FROM push_subs WHERE endpoint=?').bind(s.endpoint).run()}catch{}}))}})())},async fetch(req,env){const url=new URL(req.url);if(url.pathname.startsWith('/api/')){try{return await api(req,env)}catch(e){console.error(e);return json({error:'Something went wrong. Please try again.'},500)}}if(url.pathname.startsWith('/s/'))return env.ASSETS.fetch(new Request(new URL('/share.html',url),req));return env.ASSETS.fetch(req)}};

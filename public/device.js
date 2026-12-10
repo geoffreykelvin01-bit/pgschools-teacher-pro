@@ -27,7 +27,7 @@ async function refresh(){
 $('#devFmt').onchange=e=>{PGF.setFmt(e.target.value);toast('Saved')};
 $('#devPick').onclick=async()=>{try{await PGF.chooseFolder();refresh();toast('Folder chosen')}catch(e){if(e.name!=='AbortError')$('#devMsg').textContent=e.message}};
 $('#devUnpick').onclick=async()=>{await PGF.clearFolder();refresh()};
-$('#devBackup').onclick=async()=>{const o=await PGStore.exportAll(),blob=new Blob([JSON.stringify(o)],{type:'application/json'});PGF.download(blob,'TeacherPro-backup-'+new Date().toISOString().slice(0,10)+'.json');$('#devMsg').textContent='Backup downloaded. Keep it somewhere safe, for example in Google Drive.'};
+$('#devBackup').onclick=async()=>{const o=await PGStore.exportAll(),blob=new Blob([JSON.stringify(o)],{type:'application/json'});PGF.download(blob,'TeacherPro-backup-'+new Date().toISOString().slice(0,10)+'.json');PGStore.kvSet('lastBackup',Date.now());$('#devMsg').textContent='Backup downloaded. Keep it somewhere safe, for example in Google Drive.'};
 $('#devRestore').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const n=await PGStore.importAll(JSON.parse(await f.text()));$('#devMsg').textContent=`Restored ${n} lesson plans.`;refresh();if(window.loadAll)loadAll()}catch(err){$('#devMsg').textContent=err.message}e.target.value=''};
 $('#devWipe').onclick=async()=>{if(!confirm('Remove all lesson plans, class settings and remarks from this phone? Make a backup first. This cannot be undone.'))return;await PGStore.wipe();$('#devMsg').textContent='Cleared.';refresh()};
 window.PGDev={refresh};

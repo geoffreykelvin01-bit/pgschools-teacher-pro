@@ -41,3 +41,8 @@ pdf.js 3.11.174 (reads PDF schemes), jsPDF 2.5.2 + autotable 3.8.4 (writes PDFs)
 - PDF schemes must contain real text; scanned photos cannot be read (the app says so). Tables whose rows are not top-aligned, or PDFs without a Week/Lesson column, may need the Word version.
 - Lesson plans and remarks are per device. Use **Download backup** to move them to another phone.
 - The AI routes need `GEMINI_API_KEY` and were not exercised in testing without a key. Scheme-based plans never use AI.
+
+## Version 1.7 additions (one-time setup)
+1. D1 Console: run the two lines in `migrations/0011_push_school.sql` (school timetable sharing and morning reminders).
+2. Morning reminders: open the Administrator portal, press "Make reminder keys", then in Cloudflare (worker, Settings, Variables and Secrets) add `VAPID_PUBLIC` (text) and `VAPID_PRIVATE` (secret). Deploy again. The reminder runs at 06:30 Nairobi time, Monday to Friday (see `[triggers]` in `wrangler.toml`).
+3. Photo timetables use the reader in `public/vendor/ocr` (about 11 MB, loaded only when a teacher uploads a photo).
