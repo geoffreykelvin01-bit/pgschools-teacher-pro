@@ -17,7 +17,7 @@ function zip(files){
  const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,csize,true);end.setUint32(16,off,true);
  return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
 }
-const para=(text,o={})=>`<w:p><w:pPr>${o.center?'<w:jc w:val="center"/>':''}<w:spacing w:before="${o.before||0}" w:after="${o.after??40}"/></w:pPr>${text===''?'':`<w:r><w:rPr>${o.b?'<w:b/>':''}${o.color?`<w:color w:val="${o.color}"/>`:''}<w:sz w:val="${o.sz||20}"/></w:rPr><w:t xml:space="preserve">${X(text)}</w:t></w:r>`}</w:p>`;
+const para=(text,o={})=>`<w:p><w:pPr>${o.center?'<w:jc w:val="center"/>':''}<w:spacing w:before="${o.before||0}" w:after="${o.after??40}"/></w:pPr>${text===''?'':`<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/>${o.b?'<w:b/>':''}${o.color?`<w:color w:val="${o.color}"/>`:''}<w:sz w:val="${o.sz||20}"/></w:rPr><w:t xml:space="preserve">${X(text)}</w:t></w:r>`}</w:p>`;
 function cellXml(c,w,sz){
  const lines=String(c.t??'').split('\n').map(x=>x.trim()).filter((x,i,a)=>x||a.length===1);
  const body=(lines.length?lines:['']).map(l=>para(c.bul&&lines.length>1?'• '+l.replace(/^[•\-*]\s*/,''):l,{b:c.b,sz})).join('');

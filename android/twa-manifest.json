@@ -1,0 +1,19 @@
+{
+  "packageId": "com.pgschools.teacherpro",
+  "host": "YOUR-DOMAIN.example",
+  "name": "PGSchools Teacher Pro",
+  "launcherName": "Teacher Pro",
+  "display": "standalone",
+  "themeColor": "#082d68",
+  "navigationColor": "#082d68",
+  "backgroundColor": "#f5f7fb",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://YOUR-DOMAIN.example/assets/icon-512.png",
+  "maskableIconUrl": "https://YOUR-DOMAIN.example/assets/icon-maskable-512.png",
+  "appVersion": "2.2.0",
+  "appVersionCode": 1,
+  "signingKey": { "path": "./teacherpro.keystore", "alias": "teacherpro" },
+  "fallbackType": "customtabs",
+  "webManifestUrl": "https://YOUR-DOMAIN.example/manifest.webmanifest"
+}

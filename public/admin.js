@@ -192,8 +192,19 @@ $('#exBtn').onclick=async()=>{
  b.disabled=false;
 };
 
+
+// ---------- start page and sign-up counts ----------
+async function loadFunnel(){
+ try{const d=await api('/admin/funnel?days='+encodeURIComponent($('#fnDays').value)),e=d.events||{};
+  const rows=[['Opened the start page',e.landing_view||0,''],['Opened the demo',e.demo_open||0,'of start-page visits'],['Saved a demo file',e.demo_save||0,'of demo opens'],['Tapped Create account',e.signup_click||0,'of start-page visits'],['Accounts created',d.accounts||0,'in this period'],['Made a first lesson plan',e.first_plan||0,'new phones'],['Saved a first PDF or Word file',e.first_save||0,'new phones'],['Tapped Download the app',e.install_click||0,''],['Tapped Share with a colleague',e.share_click||0,'']];
+  const pct=(n,of)=>of?Math.round(100*n/of)+'%':'';
+  const base={1:e.landing_view,2:e.demo_open,3:e.landing_view};
+  $('#fnT').innerHTML='<tr><th>Step</th><th>Count</th><th></th></tr>'+rows.map((r,i)=>`<tr><td>${esc(r[0])}</td><td>${r[1]}</td><td>${base[i]?esc(pct(r[1],base[i])+' '+r[2]):esc(r[2])}</td></tr>`).join('');
+  $('#fnMsg').textContent=''}
+ catch(err){$('#fnT').innerHTML='';$('#fnMsg').textContent=err.message}}
+$('#fnDays').onchange=loadFunnel;
 // ---------- teachers: numbers and password reset ----------
-async function loadStats(){try{const d=await api('/admin/stats');$('#stats').textContent=`${d.users} teacher account${d.users===1?'':'s'} (${d.newThisWeek} new this week) · ${d.history} saved-file records · ${d.library} schemes added by you`}catch(e){$('#stats').textContent=e.message}}
+async function loadStats(){loadFunnel();try{const d=await api('/admin/stats');$('#stats').textContent=`${d.users} teacher account${d.users===1?'':'s'} (${d.newThisWeek} new this week) · ${d.history} saved-file records · ${d.library} schemes added by you`}catch(e){$('#stats').textContent=e.message}}
 let lastUsers=[];
 async function searchUsers(){try{$('#userT').innerHTML='<tr><td>Loading…</td></tr>';const d=await api('/admin/users?q='+encodeURIComponent($('#uq').value.trim()));lastUsers=d.users||[];
  $('#uCount').textContent=lastUsers.length?`Showing ${lastUsers.length} teacher${lastUsers.length===1?'':'s'}.`:'';

@@ -5,8 +5,10 @@ function lines(c){const ls=String(c.t??'').split('\n').map(x=>x.trim()).filter(B
 function build(input){
  const {jsPDF}=root.jspdf,models=Array.isArray(input)?input:[input],first=models[0];
  const doc=new jsPDF({orientation:first.landscape?'landscape':'portrait',unit:'mm',format:'a4',compress:true});
- let fam='helvetica';
- if(root.PGFONT){try{doc.addFileToVFS('dv.ttf',PGFONT.regular);doc.addFont('dv.ttf','DV','normal');doc.addFileToVFS('dvb.ttf',PGFONT.bold);doc.addFont('dvb.ttf','DV','bold');fam='DV'}catch(e){}}
+ let fam='times';
+ const allText=JSON.stringify(models.map(m=>[m.header,m.title,m.note,m.signName,(m.tables||[]).map(t=>t.rows.map(r=>r.map(c=>c&&c.t)))]));
+ const needSym=/[^\u0000-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20AC\u2122]/.test(allText.replace(/\\u[0-9a-f]{4}/gi,''));
+ if(needSym&&root.PGFONT){try{doc.addFileToVFS('dv.ttf',PGFONT.regular);doc.addFont('dv.ttf','DV','normal');doc.addFileToVFS('dvb.ttf',PGFONT.bold);doc.addFont('dvb.ttf','DV','bold');fam='DV'}catch(e){}}
  const M=12,navy=[11,42,91];
  models.forEach((m,mi)=>{
   if(mi>0)doc.addPage('a4',m.landscape?'landscape':'portrait');

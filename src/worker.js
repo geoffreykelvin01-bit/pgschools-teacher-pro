@@ -53,7 +53,16 @@ const parseJ=(t,d)=>{try{return JSON.parse(t)}catch{return d}};
 const QL_FIELDS=['strand','sub_strand','slos','learning_experiences','key_inquiry_questions','core_competencies','values','resources','assessment_methods','intro_teacher','intro_learner','dev_teacher','dev_learner','concl_teacher','concl_learner','extended_activity'];
 const cleanText=v=>Array.isArray(v)?v.map(x=>String(x)).join('\n'):String(v??'');
 const FREE_LIMIT=25;
+const TRACK_NAMES=['landing_view','demo_open','demo_save','install_click','share_click','signup_click','first_plan','first_save'];
 async function api(req,env){const url=new URL(req.url), path=url.pathname, method=req.method;
+ if(path==='/api/config'&&method==='GET')return json({googleClientId:String(env.GOOGLE_CLIENT_ID||'')});
+ /* anonymous counts only: no email, no IP, no device id. One number per event name per day. */
+ if(path==='/api/track'&&method==='POST'){
+  const b=await body(req)||{},name=String(b.name||'');
+  if(!TRACK_NAMES.includes(name))return json({ok:true});
+  if(await limited(env,'trk:'+(req.headers.get('CF-Connecting-IP')||'x'),120,3600))return json({ok:true});
+  try{await env.DB.prepare("INSERT INTO funnel_events(day,name,n) VALUES(date('now'),?,1) ON CONFLICT(day,name) DO UPDATE SET n=n+1").bind(name).run()}catch{}
+  return json({ok:true})}
  if(path==='/api/health')return json({ok:true,app:'PGSchools Teacher Pro',version:'0.5.0'});
  if(path==='/api/auth/register'&&method==='POST'){
   if(await limited(env,'reg:'+(req.headers.get('CF-Connecting-IP')||'x'),10,3600))return json({error:'Too many sign-up attempts. Please try again in an hour.'},429);
@@ -453,6 +462,13 @@ async function libraryRoutes(req,env,user,path,method){
   const n=async sql=>{try{return (await env.DB.prepare(sql).first())?.n||0}catch{return 0}};
   const idx=await (async()=>{try{return await readLibIndex(env)}catch{return []}})();
   return json({users:await n('SELECT COUNT(*) AS n FROM users'),newThisWeek:await n("SELECT COUNT(*) AS n FROM users WHERE created_at>=datetime('now','-7 days')"),history:await n('SELECT COUNT(*) AS n FROM history'),library:idx.length});
+ }
+ if(path==='/api/admin/funnel'&&method==='GET'){
+  const days=Math.min(365,Math.max(1,parseInt(new URL(req.url).searchParams.get('days'))||30)),ev={};
+  try{const r=await env.DB.prepare("SELECT name,SUM(n) AS n FROM funnel_events WHERE day>=date('now',?) GROUP BY name").bind('-'+days+' days').all();for(const x of r.results||[])ev[x.name]=x.n}
+  catch{return json({error:'The funnel table is missing. In the D1 Console run migrations/0014_funnel.sql once, then reload.'},500)}
+  const cnt=async(sql,...a)=>{try{return (await env.DB.prepare(sql).bind(...a).first())?.n||0}catch{return 0}};
+  return json({days,events:ev,accounts:await cnt("SELECT COUNT(*) AS n FROM users WHERE created_at>=datetime('now',?)",'-'+days+' days'),totalAccounts:await cnt('SELECT COUNT(*) AS n FROM users')});
  }
  if(path==='/api/admin/reset-password'&&method==='POST'){
   const b=await body(req)||{},email=String(b.email||'').trim().toLowerCase(),u=await env.DB.prepare('SELECT id,email FROM users WHERE email=?').bind(email).first();

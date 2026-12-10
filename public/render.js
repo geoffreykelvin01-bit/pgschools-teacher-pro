@@ -16,11 +16,12 @@ const brand=p=>{const b=root.PGBrand&&root.PGBrand.forDoc?root.PGBrand.forDoc():
 
 /* ---- lesson plan layouts. The teacher picks one; the choice is remembered on the phone. ---- */
 const LPF=[
- ['detailed','Detailed: teacher and learner activities'],
- ['cbc','CBC standard: administrative details, lesson steps, reflection'],
- ['simple','Simple: one short table'],
- ['t5','Timed: activities every 5 minutes'],
- ['t10','Timed: activities every 10 minutes']
+ ['detailed','Detailed','Strand, outcomes and learning experiences, then a table of teacher and learner activities for each stage.'],
+ ['cbc','CBC table','Administrative details with TSC number, strand, outcomes, key inquiry question, organisation of learning, competencies, values and PCIs, then numbered lesson steps and reflection.'],
+ ['paps','CBC narrative','The paragraph style many schools use. Lesson development is written as the story of the lesson, then lists the competencies, values and PCIs it develops.'],
+ ['simple','Simple','One short table. Quick to read and cheap to print.'],
+ ['t5','Timed, every 5 minutes','The lesson is split into rows of about 5 minutes, each with the teacher and learner activity.'],
+ ['t10','Timed, every 10 minutes','The same, in steps of about 10 minutes.']
 ];
 const FMTK='pgtp-lpfmt';
 const lpFormat=()=>{try{const v=localStorage.getItem(FMTK);return LPF.some(x=>x[0]===v)?v:'detailed'}catch{return 'detailed'}};
@@ -42,9 +43,55 @@ function timedRows(c,dur,step,L){
  }
  return rows;
 }
+
+/* ---- core competencies, values, PCIs and organisation of learning.
+   Used when the lesson has none: they are worked out from what the lesson says, so no box is left empty. ---- */
+function cbcFill(l,c){
+ const txt=[c.slos,c.learning_experiences,c.intro_teacher,c.intro_learner,c.dev_teacher,c.dev_learner,c.concl_teacher,c.concl_learner,c.extended_activity,c.resources,c.strand,c.sub_strand,l.subject].join(' ').toLowerCase();
+ const has=re=>re.test(txt),uniq=a=>[...new Set(a)];
+ const kd=root.PGKICD&&root.PGKICD.lookup(l,c);
+ let cc=lines(c.core_competencies),val=lines(c.values),pci=lines(c.pcis||c.pci),org=String(c.organisation_of_learning||c.organization_of_learning||'').trim();
+ if(!cc.length&&kd)cc=kd.cc;if(!val.length&&kd)val=kd.val;if(!pci.length&&kd)pci=kd.pci;
+ if(!cc.length){
+  cc=[];
+  if(has(/group|pair|discuss|present|share|exchange|peer/))cc.push('Communication and collaboration');
+  if(has(/solve|calculate|compar|analy|why|how|inquiry|predict|reason|question|identify|investigat/))cc.push('Critical thinking and problem solving');
+  if(has(/create|design|draw|invent|model|make|build|own /))cc.push('Creativity and imagination');
+  if(has(/digital|device|tablet|computer|video|internet|projector/))cc.push('Digital literacy');
+  if(has(/reflect|summaris|notebook|review|revis|practi|home assignment|recall/))cc.push('Learning to learn');
+  if(has(/confiden|independent|attempt|own work/))cc.push('Self-efficacy');
+  if(has(/community|local|environment|nation|kenya|school compound/))cc.push('Citizenship');
+  for(const d of ['Communication and collaboration','Critical thinking and problem solving','Learning to learn','Creativity and imagination'])if(cc.length<3&&!cc.includes(d))cc.push(d);
+  cc=cc.slice(0,4)}
+ if(!val.length){
+  val=['Responsibility'];
+  if(has(/group|pair|peer|share|together|exchange/))val.push('Respect','Unity');
+  if(has(/accura|check|verify|mark|honest|correct/))val.push('Integrity');
+  if(has(/kenya|nation|map|country|national/))val.push('Patriotism');
+  if(has(/peace|conflict|resolve/))val.push('Peace');
+  if(has(/love|care|kind/))val.push('Love');
+  for(const d of ['Respect','Unity','Integrity'])if(val.length<3&&!val.includes(d))val.push(d);
+  val=uniq(val).slice(0,4)}
+ if(!pci.length){
+  pci=['Life skills education'];
+  if(has(/money|cost|price|budget|shilling|ksh|market|profit|saving|bill|spend/))pci.push('Financial literacy');
+  if(has(/health|hygiene|nutrition|food|disease|water|exercise/))pci.push('Health education');
+  if(has(/environment|compound|plant|climate|waste|tree|rain|garden|soil/))pci.push('Environmental education');
+  if(has(/safety|road|fire|danger|hazard|security/))pci.push('Safety and security education');
+  if(has(/community|local|election|map|kenya|nation|citizen/))pci.push('Citizenship education');
+  pci.push('Learner support programmes');
+  pci=uniq(pci).slice(0,4)}
+ if(!org){
+  const pair=has(/pair/),grp=has(/group/),out=has(/outside|outdoor|field|compound|flag|playground|garden/),ind=has(/individual|notebook|exercise|written|learner.s book|home assignment|complete the tasks/);
+  const modes=[pair&&'pairs',grp&&'small groups'].filter(Boolean).join(' and ')||'pairs and small groups';
+  org='Whole class for the introduction and conclusion; learners work in '+modes+' for the main activities'+(out?', with part of the lesson outdoors':'')+(ind?'; individual written work in the learner\'s book':'')+'. The teacher moves around to guide and support.'}
+ const link=i=>[cc[i%cc.length]&&'Competency: '+cc[i%cc.length],val[i%val.length]&&'Value: '+val[i%val.length],pci[i%pci.length]&&'PCI: '+pci[i%pci.length]].filter(Boolean).join(' | ');
+ const all=[cc.length&&'Core competencies: '+cc.join(', '),val.length&&'Values: '+val.join(', '),pci.length&&'PCIs: '+pci.join(', ')].filter(Boolean);
+ return {cc,val,pci,org,link,all};
+}
 function lessonModel(l,p={},fmt){
  fmt=fmt||lpFormat();
- const c=l.content||{},sw=l.language==='sw',L=LAB[sw?'sw':'en'],dur=l.duration||40,intro=Math.round(dur*.2),concl=Math.round(dur*.25),dev=dur-intro-concl,r=c.reflection||{};
+ const c=l.content||{},K=cbcFill(l,c),sw=l.language==='sw',L=LAB[sw?'sw':'en'],dur=l.duration||40,intro=Math.round(dur*.2),concl=Math.round(dur*.25),dev=dur-intro-concl,r=c.reflection||{};
  const kv=(k,v,bul)=>[H(k),{t:v||'',bul}],kx=(k,v,bul)=>v?kv(k,v,bul):null;
  const PD=root.PGSD,year=p.academic_year||String(l.date||'').slice(0,4);
  const hdr=[...head(p),PD.classLine(l.class_name,l.subject,l.term,year),PD.teacherLine(p,l.learners,l.language)];
@@ -55,12 +102,39 @@ function lessonModel(l,p={},fmt){
  const done=(header,tables)=>({title,header,tables,file,signInline:true,...brand(p)});
  const st=(name,mins)=>({t:name+'\n'+mins+' mins',b:true});
 
+ if(fmt==='paps'){
+  const para=(a,b)=>[...lines(a),...lines(b)].map(x=>/[.!?:]$/.test(x)?x:x+'.').join(' ');
+  const top={cols:[17,33,17,33],rows:[
+   [S('CBC LESSON PLAN',4)],
+   [H('School'),{t:p.school_name||''},H('Date'),{t:longDate(l.date)}],
+   [H('Learning area'),{t:l.subject||''},H('Time'),{t:''}],
+   [H('Year'),{t:year||''},H('Grade'),{t:l.class_name||''}],
+   [H('Term'),{t:l.term||''},H('Roll'),{t:'Boys: ....... Girls: .......'+(l.learners?'   (Total '+l.learners+')':'')}],
+   [S("TEACHER'S DETAILS",4)],
+   [H('Name'),{t:p.full_name||''},H('Gender'),{t:''}],
+   [H('TSC No'),{t:p.tsc_number||''},H('Strand'),{t:c.strand||''}],
+   [H('Sub-strand'),{t:c.sub_strand||'',span:3}]
+  ]};
+  const sec=(name,body,bul)=>[[S(name,1)],[{t:body,bul}]];
+  const main={cols:[100],rows:[
+   [S('Lesson learning outcomes',1)],[{t:L.sloq}],[{t:c.slos,bul:1}],
+   ...sec('Key inquiry question',c.key_inquiry_questions),
+   ...sec('Learning resources',c.resources),
+   ...sec('Organisation of learning',K.org),
+   ...sec('Introduction ('+intro+' min)',para(c.intro_teacher,c.intro_learner)),
+   ...sec('Lesson development ('+dev+' min)',[para(c.dev_teacher,c.dev_learner),...K.all].filter(Boolean).join('\n')),
+   ...sec('Extended activities',c.extended_activity),
+   ...sec('Conclusion ('+concl+' min)',para(c.concl_teacher,c.concl_learner))
+  ]};
+  return done(head(p),[top,main,refl]);
+ }
+
  if(fmt==='simple'){
   const both=(a,b)=>[...lines(a),...lines(b)].join('\n');
   const t={cols:[24,76],rows:[
    kv(L.date,longDate(l.date)),kv(L.strand+' / '+L.sub,[c.strand,c.sub_strand].filter(Boolean).join(' – ')),kv(L.dur,dur+' '+L.min),
    kv(L.slo.charAt(0)+L.slo.slice(1).toLowerCase(),c.slos,1),
-   kv(L.intro+' ('+intro+' min)',both(c.intro_teacher,c.intro_learner),1),kv(L.dev+' ('+dev+' min)',both(c.dev_teacher,c.dev_learner),1),kv(L.concl+' ('+concl+' min)',both(c.concl_teacher,c.concl_learner),1),
+   kv(L.intro+' ('+intro+' min)',both(c.intro_teacher,c.intro_learner),1),kv(L.dev+' ('+dev+' min)',[both(c.dev_teacher,c.dev_learner),...K.all].filter(Boolean).join('\n'),1),kv(L.concl+' ('+concl+' min)',both(c.concl_teacher,c.concl_learner),1),
    kv(L.resl,c.resources),kv(L.ass,c.assessment_methods),
    [H(L.refl.charAt(0)+L.refl.slice(1).toLowerCase()),{t:(r.action?L.act+r.action:'')+'\n\n'}]
   ]};
@@ -70,13 +144,13 @@ function lessonModel(l,p={},fmt){
  if(fmt==='t5'||fmt==='t10'){
   const step=fmt==='t5'?5:10;
   const top={cols:[28,72],rows:[kv(L.date,longDate(l.date)),kv(L.strand,c.strand),kv(L.sub,c.sub_strand),kv(L.dur,dur+' '+L.min),kv(L.sloq,c.slos,1),kx(L.resl,c.resources),kx(L.ass,c.assessment_methods)].filter(Boolean)};
-  const tm={cols:[14,14,36,36],rows:[[S(L.proc+' (about every '+step+' minutes)',4)],[H('Time'),H(L.stage),H(L.ta),H(L.la)],...timedRows(c,dur,step,L),[H(L.ext),{t:c.extended_activity,span:3}]]};
+  const tm={cols:[14,14,36,36],rows:[[S(L.proc+' (about every '+step+' minutes)',4)],[H('Time'),H(L.stage),H(L.ta),H(L.la)],...timedRows(c,dur,step,L),[H('Links in the lesson'),{t:K.all.join('\n'),span:3}],[H(L.ext),{t:c.extended_activity,span:3}]]};
   return done(hdr,[top,tm,refl]);
  }
 
  if(fmt==='cbc'){
   const steps=[],T=lines(c.dev_teacher),Lr=lines(c.dev_learner),n=Math.max(T.length,Lr.length);
-  for(let i=0;i<n;i++)steps.push([H('Step '+(i+1)),{t:[T[i]?L.teacher+': '+T[i]:'',Lr[i]?'Learners: '+Lr[i]:''].filter(Boolean).join('\n'),span:3}]);
+  for(let i=0;i<n;i++)steps.push([H('Step '+(i+1)),{t:[T[i]?L.teacher+': '+T[i]:'',Lr[i]?'Learners: '+Lr[i]:'',K.link(i)].filter(Boolean).join('\n'),span:3}]);
   const adm={cols:[20,30,20,30],rows:[
    [S('ADMINISTRATIVE DETAILS',4)],
    [H('School'),{t:p.school_name||''},H('Learning area'),{t:l.subject||''}],
@@ -87,7 +161,7 @@ function lessonModel(l,p={},fmt){
   ]};
   const body={cols:[20,80],rows:[
    kv(L.strand,c.strand),kv(L.sub,c.sub_strand),kv(L.slo.charAt(0)+L.slo.slice(1).toLowerCase(),c.slos,1),kv(L.kiq.charAt(0)+L.kiq.slice(1).toLowerCase(),c.key_inquiry_questions,1),
-   kv(L.resl,c.resources),kv('Organisation of learning',''),kx(L.comp,c.core_competencies,1)||kv(L.comp,''),kx(L.val,c.values,1)||kv(L.val,''),kv('PCIs',''),
+   kv(L.resl,c.resources),kv('Organisation of learning',K.org),kv(L.comp,K.cc.join('\n'),1),kv(L.val,K.val.join('\n'),1),kv('PCIs',K.pci.join('\n'),1),
    [S('LESSON DEVELOPMENT',2)],
    [H(L.intro+' ('+intro+' min)'),{t:[...lines(c.intro_teacher),...lines(c.intro_learner)].join('\n'),bul:1}],
    ...steps.map(x=>[x[0],x[1]]),
@@ -100,8 +174,8 @@ function lessonModel(l,p={},fmt){
  }
 
  /* detailed (default): the original layout */
- const t1={cols:[28,72],rows:[[S(L.info)],kv(L.date,longDate(l.date)),kv(L.strand,c.strand),kv(L.sub,c.sub_strand),kv(L.dur,dur+' '+L.min),[S(L.slo)],kv(L.sloq,c.slos,1),[S(L.exp)],kv(L.expq,c.learning_experiences,1),[S(L.kiq)],kv(L.kiqq,c.key_inquiry_questions,1),kx(L.comp,c.core_competencies,1),kx(L.val,c.values,1),[S(L.res)],kv(L.resl,c.resources),kv(L.ass,c.assessment_methods)].filter(Boolean)};
- const t2={cols:[16,42,42],rows:[[S(L.proc,3)],[H(L.stage),H(L.ta),H(L.la)],[st(L.intro,intro),{t:c.intro_teacher,bul:1},{t:c.intro_learner,bul:1}],[st(L.dev,dev),{t:c.dev_teacher,bul:1},{t:c.dev_learner,bul:1}],[st(L.concl,concl),{t:c.concl_teacher,bul:1},{t:c.concl_learner,bul:1}],[H(L.ext),{t:c.extended_activity,span:2}]]};
+ const t1={cols:[28,72],rows:[[S(L.info)],kv(L.date,longDate(l.date)),kv(L.strand,c.strand),kv(L.sub,c.sub_strand),kv(L.dur,dur+' '+L.min),[S(L.slo)],kv(L.sloq,c.slos,1),[S(L.exp)],kv(L.expq,c.learning_experiences,1),[S(L.kiq)],kv(L.kiqq,c.key_inquiry_questions,1),kv(L.comp,K.cc.join('\n'),1),kv(L.val,K.val.join('\n'),1),kv('PCIs',K.pci.join('\n'),1),kv('Organisation of learning',K.org),[S(L.res)],kv(L.resl,c.resources),kv(L.ass,c.assessment_methods)].filter(Boolean)};
+ const t2={cols:[16,42,42],rows:[[S(L.proc,3)],[H(L.stage),H(L.ta),H(L.la)],[st(L.intro,intro),{t:c.intro_teacher,bul:1},{t:c.intro_learner,bul:1}],[st(L.dev,dev),{t:c.dev_teacher,bul:1},{t:c.dev_learner,bul:1}],[H('Links in the lesson'),{t:K.all.join('\n'),span:2}],[st(L.concl,concl),{t:c.concl_teacher,bul:1},{t:c.concl_learner,bul:1}],[H(L.ext),{t:c.extended_activity,span:2}]]};
  return done(hdr,[t1,t2,refl]);
 }
 function recordModel(d,cls,sub,p={}){
@@ -146,11 +220,11 @@ function showModal(m,meta){
 async function exportDoc(model,ext,meta){
  try{const r=await PGF.save(model,ext);const first=Array.isArray(model)?model[0]:model;
   toast(r.where==='folder'?'Saved in '+r.folder+': '+r.name:'Saved to your Downloads folder: '+r.name);
-  if(meta)PGH.log({...meta,format:ext,file:r.name}).catch(()=>{});return r}
+  if(meta&&meta.kind!=='sample')PGH.log({...meta,format:ext,file:r.name}).catch(()=>{});return r}
  catch(e){if(e&&e.name==='AbortError')return null;toast(e.message||'Could not create the file');return null}
 }
 async function shareDoc(model,ext,meta){
- try{const r=await PGF.share(model,ext);if(r.shared&&meta)PGH.log({...meta,format:ext,file:r.name}).catch(()=>{});if(r.downloaded)toast('Sharing is not available here, so the file was saved to Downloads.');return r}catch(e){toast(e.message||'Could not share')}
+ try{const r=await PGF.share(model,ext);if(r.shared&&meta&&meta.kind!=='sample')PGH.log({...meta,format:ext,file:r.name}).catch(()=>{});if(r.downloaded)toast('Sharing is not available here, so the file was saved to Downloads.');return r}catch(e){toast(e.message||'Could not share')}
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-doc]');if(!b||!curModel)return;const a=b.dataset.doc;
@@ -177,5 +251,5 @@ function addPage(key,title,navLabel,html,onShow,beforeKey){
  if(!wrapped){wrapped=true;const _go=root.go;root.go=function(page){const pg=pages[page];if(!pg)return _go(page);document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));pg.sec.classList.remove('hidden');document.querySelectorAll('.nav[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));document.querySelector('#pageTitle').textContent=pg.title;document.querySelector('.sidebar').classList.remove('open');window.scrollTo(0,0);pg.onShow&&pg.onShow()}}
  return sec;
 }
-root.PGR={LPF,lpFormat,setLpFormat,applyInk,brand,loadSettings,showModal,exportDoc,shareDoc,docxXml,esc,pad,fmt,parse,longDate,lessonModel,recordModel,toHtml,isTeaching,nextTeaching,weekDays,addPage,settings:null,LAB};
+root.PGR={currentModel:()=>curModel,cbcFill,LPF,lpFormat,setLpFormat,applyInk,brand,loadSettings,showModal,exportDoc,shareDoc,docxXml,esc,pad,fmt,parse,longDate,lessonModel,recordModel,toHtml,isTeaching,nextTeaching,weekDays,addPage,settings:null,LAB};
 })();

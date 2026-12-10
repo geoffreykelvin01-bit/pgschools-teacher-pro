@@ -6,6 +6,8 @@ compatibility_flags = ["nodejs_compat"]
 # Emails (comma separated) allowed to open the Administrator portal at /admin
 [vars]
 ADMIN_EMAILS = "geoffreykelvin01@gmail.com, gekelvin12@gmail.com"
+# Google Drive backup (optional): your OAuth client id, see README version 2.2
+# GOOGLE_CLIENT_ID = "xxxxxxxx.apps.googleusercontent.com"
 VAPID_PUBLIC_KEY = "BG_a4Hf3E535yf7i2Fm2g2FPOok-d10RZnIybAramsNSL18A_ESo92CcgpIyxM_61LHLPhUfZGI1yaO3aPAiVMY"
 
 

@@ -34,6 +34,11 @@
 <div class="actions"><span class="message" id="dMsg"></span><button type="button" class="secondary" id="dPdf">⬇ PDF</button><button type="button" class="primary" id="dDocx">⬇ Word</button></div></section>
 
 <section class="panel adm-card">
+<h3>Start page and sign-ups</h3><p class="muted">Anonymous counts only. No names, emails or devices are recorded. Run <code>migrations/0014_funnel.sql</code> once in the D1 Console to switch this on.</p>
+<div class="actions" style="justify-content:flex-start;gap:8px"><label style="margin:0">Period<select id="fnDays"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label></div>
+<div class="adm-scroll"><table class="adm-t" id="fnT"></table></div><p class="message" id="fnMsg"></p></section>
+
+<section class="panel adm-card">
 <h3>Teachers</h3><p class="muted" id="stats">Loading…</p>
 <div class="actions" style="justify-content:flex-start;gap:8px;flex-wrap:wrap"><input id="uq" placeholder="Search by name, email, TSC number or school" style="flex:1;max-width:360px"><button type="button" class="secondary" id="uSearch">Search</button><button type="button" class="secondary" id="uCsv">⬇ Download list (Excel/CSV)</button><button type="button" class="secondary" id="uCopy">Copy all emails</button></div><p class="muted" id="uCount"></p>
 <div class="adm-scroll"><table class="adm-t" id="userT"></table></div><p id="resetOut" class="message" style="margin-top:10px"></p>

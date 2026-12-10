@@ -87,11 +87,10 @@ const tagOf=l=>l.status==='taught'?'<span class="tag ok">✔ Taught</span>':l.st
 /* ---- lesson plan layout + ink saver controls (used in Settings and on the Lesson plans page) ---- */
 const LPF_HELP={detailed:'Strand, outcomes, experiences, then a table of teacher and learner activities.',cbc:'Administrative details (with TSC number), strand, outcomes, key inquiry question, competencies, values, lesson steps and reflection.',simple:'One short table. Quick to write and cheap to print.',t5:'The lesson is split into rows of about 5 minutes, each with the teacher and learner activity.',t10:'The same, in steps of about 10 minutes.'};
 function styleCtl(host){if(!host)return;
- host.innerHTML=`<div class="form-grid"><label>Lesson plan layout<select class="lpf">${R.LPF.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')}</select></label></div><p class="muted lpf-h"></p><label class="bt-chk"><input type="checkbox" class="ink"> Ink saver: black and white, no coloured shading</label>`;
- const sel=host.querySelector('.lpf'),h=host.querySelector('.lpf-h'),ink=host.querySelector('.ink');
- sel.value=R.lpFormat();h.textContent=LPF_HELP[sel.value]||'';ink.checked=PGSD.inkOn();
- sel.onchange=()=>{R.setLpFormat(sel.value);h.textContent=LPF_HELP[sel.value]||'';document.querySelectorAll('.lpf').forEach(x=>{if(x!==sel){x.value=sel.value;const hh=x.closest('div').parentElement.querySelector('.lpf-h');if(hh)hh.textContent=LPF_HELP[sel.value]||''}});toast('Layout saved')};
- ink.onchange=()=>{PGSD.setInk(ink.checked);document.querySelectorAll('.ink').forEach(x=>x.checked=ink.checked)}}
+ host.innerHTML=`<div class="lp-host"></div><label class="bt-chk"><input type="checkbox" class="ink"> Ink saver: black and white, no coloured shading</label>`;
+ R.layoutControl(host.querySelector('.lp-host'));
+ const ink=host.querySelector('.ink');ink.checked=PGSD.inkOn();
+ ink.onchange=()=>{PGSD.setInk(ink.checked);document.querySelectorAll('.ink').forEach(x=>x.checked=ink.checked);document.dispatchEvent(new Event('pg-layout'))}}
 
 /* ================= 1. SETTINGS ================= */
 const DN=['Monday','Tuesday','Wednesday','Thursday','Friday'];
