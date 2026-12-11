@@ -25,6 +25,7 @@ new MutationObserver(list=>{for(const m of list){const el=m.target;if(!(el.class
 
 window.addEventListener('popstate',e=>{
  if(ignore>0){ignore--;return}
+ if(window.PGView&&PGView.infoOpen()){PGView.closeInfo();return}
  if(open.size){const el=[...open].pop();byBack=true;el.classList.add('hidden');open.delete(el);byBack=false;return}
  const s=e.state||{};
  if(!loggedIn){

@@ -166,3 +166,7 @@ html,body,button,input,select,textarea,table,.ql,.ql-t{font-family:"Times New Ro
 .pv-editing .ql-t td[contenteditable],.pv-editing .ql h3[contenteditable],.pv-editing .ql-head [contenteditable]{outline:1px dashed #4b8ed0;outline-offset:-2px;background:#f4f9ff}
 .pv-editing [contenteditable]:focus{outline:2px solid #1673c2;background:#fff}
 #backupNudge{margin:0 0 16px;font-size:16px}
+
+.terms-chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.4;margin:6px 0 10px}.terms-chk input{width:20px;height:20px;margin-top:2px;flex:none}.terms-chk a{color:var(--link,#1b5fb5);text-decoration:underline}
+.lv-info .lv-back-app{display:inline-block}.lv-info [data-lv],.lv-info .lv-actions,.lv-info .lv-note,.lv-info .lv-final .lv-contact+.lv-contact{display:none!important}.lv-info .lv-back-app{display:inline-block!important}
+.lv-info .lv-final h2{display:none}

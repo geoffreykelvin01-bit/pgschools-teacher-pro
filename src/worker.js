@@ -67,8 +67,10 @@ async function api(req,env){const url=new URL(req.url), path=url.pathname, metho
  if(path==='/api/auth/register'&&method==='POST'){
   if(await limited(env,'reg:'+(req.headers.get('CF-Connecting-IP')||'x'),10,3600))return json({error:'Too many sign-up attempts. Please try again in an hour.'},429);
   const b=await body(req);if(!b||!/^\S+@\S+\.\S+$/.test(b.email||'')||typeof b.password!=='string'||b.password.length<10)return json({error:'Enter a valid email and a password of at least 10 characters.'},400);
-  const email=b.email.trim().toLowerCase(),salt=uid(),id=uid(),hash=await passwordHash(b.password,salt);
-  try{await env.DB.batch([env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt) VALUES(?,?,?,?)').bind(id,email,hash,salt),env.DB.prepare('INSERT INTO teacher_profiles(user_id,country) VALUES(?,?)').bind(id,b.country||'')]);}catch{return json({error:'An account with this email may already exist.'},409)}
+  if(b.terms!==true&&b.terms!=='yes')return json({error:'Please tick the box to say you have read and agree to the Terms of use and the Privacy notice.'},400);
+  const email=b.email.trim().toLowerCase(),salt=uid(),id=uid(),hash=await passwordHash(b.password,salt),prof=env.DB.prepare('INSERT INTO teacher_profiles(user_id,country) VALUES(?,?)').bind(id,b.country||'');
+  try{await env.DB.batch([env.DB.prepare("INSERT INTO users(id,email,password_hash,password_salt,terms_accepted_at) VALUES(?,?,?,?,datetime('now'))").bind(id,email,hash,salt),prof]);}
+  catch{try{await env.DB.batch([env.DB.prepare('INSERT INTO users(id,email,password_hash,password_salt) VALUES(?,?,?,?)').bind(id,email,hash,salt),env.DB.prepare('INSERT INTO teacher_profiles(user_id,country) VALUES(?,?)').bind(id,b.country||'')])}catch{return json({error:'An account with this email may already exist.'},409)}}
   const token=uid()+uid(),th=await digest(token),expires=Date.now()+60*60*24*30*1000;await env.DB.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(th,id,expires).run();return new Response(JSON.stringify({ok:true,user:{id,email,plan:'free'}}),{headers:{'content-type':'application/json','set-cookie':cookie(token,60*60*24*30)}});
  }
  if(path==='/api/auth/login'&&method==='POST'){

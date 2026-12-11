@@ -6,7 +6,10 @@ let view=null;
 function show(v){view=v;for(const k in VIEWS){const el=$(VIEWS[k]);if(el)el.classList.toggle('hidden',k!==v)}window.scrollTo(0,0);
  if(v==='landing'||v==='demo')requestAnimationFrame(()=>R.fitThumbs(document))}
 function go(v,mode){history.pushState({k:'v',v},'');show(v);if(v==='auth'&&mode&&window.setAuth)setAuth(mode)}
-window.PGView={show,go,get:()=>view,reset:()=>{view=null}};
+let info=false;
+function openInfo(){if(info)return;info=true;history.pushState({k:'ov'},'');$('#appView').classList.add('hidden');const el=$('#landingView');el.classList.remove('hidden');el.classList.add('lv-info');window.scrollTo(0,0);requestAnimationFrame(()=>R.fitThumbs(el))}
+function closeInfo(){if(!info)return;info=false;const el=$('#landingView');el.classList.add('hidden');el.classList.remove('lv-info');$('#appView').classList.remove('hidden');window.scrollTo(0,0)}
+window.PGView={openInfo,closeInfo,infoOpen:()=>info,show,go,get:()=>view,reset:()=>{view=null}};
 
 /* ---------- start page ---------- */
 const FEATURES=[
@@ -31,7 +34,7 @@ const FAQ=[
 function landing(){
  const el=document.createElement('div');el.id='landingView';el.className='lv hidden';
  el.innerHTML=`
-<header class="lv-bar"><div class="lv-brand"><img src="/assets/teacher-pro-logo.png" alt=""><span>PGSchools Teacher Pro</span></div><nav><button type="button" class="text-btn" data-lv="auth-login">Sign in</button><button type="button" class="lv-cta-sm" data-lv="demo">Try the demo</button><button type="button" class="theme-btn" data-theme-toggle aria-label="Switch theme">☾</button></nav></header>
+<header class="lv-bar"><div class="lv-brand"><img src="/assets/teacher-pro-logo.png" alt=""><span>PGSchools Teacher Pro</span></div><nav><button type="button" class="lv-cta-sm lv-back-app hidden" id="lvBackApp">← Back to the app</button><button type="button" class="text-btn" data-lv="auth-login">Sign in</button><button type="button" class="lv-cta-sm" data-lv="demo">Try the demo</button><button type="button" class="theme-btn" data-theme-toggle aria-label="Switch theme">☾</button></nav></header>
 <section class="lv-hero"><div class="lv-hero-txt"><h1>Lesson plans and records of work, made from your scheme of work.</h1><p>Choose your scheme and the whole term's lesson plans are ready in seconds. Save them as PDF or Word, straight from your phone. No typing, no waiting.</p><div class="lv-actions"><button type="button" class="lv-cta" data-lv="demo">Try the demo</button><button type="button" class="lv-ghost" data-lv="auth-register">Create a free account</button></div><p class="lv-note">The demo opens right here with sample data. You do not need an account.</p></div>
 <div class="lv-paper"><div class="lv-seg" role="tablist"></div><div class="lv-sheet"></div><p class="lv-cap">A real lesson plan, made by the app. Tap a layout to switch.</p></div></section>
 <section class="lv-sec"><h2>What you get</h2><div class="lv-feat">${FEATURES.map(f=>`<div><b>${esc(f[0])}</b><p>${esc(f[1])}</p></div>`).join('')}</div></section>
@@ -84,7 +87,7 @@ function build(){
  if($('#landingView'))return;
  const L=landing(),D=demo(),auth=$('#authView');
  auth.before(L);auth.before(D);auth.classList.add('hidden');
- wireLanding(L);wireDemo(D);
+ wireLanding(L);wireDemo(D);$('#lvBackApp').onclick=()=>history.back();
  const back=document.createElement('button');back.type='button';back.className='text-btn auth-back';back.textContent='← Back';back.onclick=()=>history.back();
  auth.querySelector('.auth-card').prepend(back);
  document.addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b)return;const v=b.dataset.lv;

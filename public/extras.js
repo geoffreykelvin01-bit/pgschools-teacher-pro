@@ -22,6 +22,7 @@ function mkShare(cls,label){const b=document.createElement('button');b.type='but
 function injectShare(){
  const lf=$('#landingView .lv-final .lv-actions');if(lf&&!lf.querySelector('[data-share]'))lf.append(mkShare('lv-ghost'));
  const sb=$('.sidebar-bottom');if(sb&&!sb.querySelector('[data-share]')){const b=mkShare('nav','↗ <span>Share with a colleague</span>');sb.insertBefore(b,$('#logoutBtn'))}
+ if(sb&&!sb.querySelector('[data-how]')){const b=document.createElement('button');b.type='button';b.dataset.how='1';b.className='nav';b.innerHTML='? <span>How it works</span>';b.onclick=()=>window.PGView&&PGView.openInfo();sb.insertBefore(b,sb.firstChild)}
  const ab=$('#page-about .q-bar-btns');if(ab&&!ab.querySelector('[data-share]'))ab.append(mkShare('secondary'))}
 
 /* ---------- first plan made on this phone ---------- */
