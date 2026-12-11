@@ -1,4 +1,4 @@
-const CACHE='pg-teacher-pro-v17',API='pg-teacher-pro-api';
+const CACHE='pg-teacher-pro-v18',API='pg-teacher-pro-api';
 const CORE=['/','/styles.css','/app.js','/docx.js','/pdfout.js','/store.js','/files.js','/schemedoc.js','/kicd.js','/render.js','/scheme.js','/schemeio.js','/lessons.js','/studio.js','/layouts.js','/landing.js','/nav.js','/install.js','/extras.js','/assets/icon-192.png','/ttread.js','/ocr.js','/device.js','/theme.js','/vendor/jspdf.umd.min.js','/vendor/jspdf.plugin.autotable.min.js','/vendor/pgfont.js','/manifest.webmanifest','/assets/teacher-pro-logo.png'];
 const OFFLINE_API=/^\/api\/(library\/extra|settings|auth\/me|profile|history)/;
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)))});

@@ -31,8 +31,15 @@ function thumb(fmt,h){
  d.innerHTML='<div class="lp-in" style="width:'+SCALE_W+'px">'+R.toHtml(R.applyInk(model(fmt)))+'</div>';
  return d}
 function fitThumbs(root){
- (root||document).querySelectorAll('.lp-thumb').forEach(t=>{const w=t.clientWidth;if(!w)return;const k=w/SCALE_W,i=t.firstElementChild;i.style.transform='scale('+k+')'})}
+ (root||document).querySelectorAll('.lp-thumb').forEach(t=>{const w=t.clientWidth,i=t.firstElementChild;if(!w||!i)return;const k=w/SCALE_W;i.style.transform='scale('+k+')'})}
 window.addEventListener('resize',()=>fitThumbs());
+
+/* a picture that is only drawn when it scrolls near the screen, so the start page stays light on low-end phones */
+function lazyThumb(fmt,h){
+ const d=document.createElement('div');d.className='lp-thumb';d.style.height=h+'px';
+ const fill=()=>{if(d.firstChild)return;d.innerHTML='<div class="lp-in" style="width:'+SCALE_W+'px">'+R.toHtml(R.applyInk(model(fmt)))+'</div>';requestAnimationFrame(()=>fitThumbs(d.parentNode||d))};
+ if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();try{fill()}catch(e){}}},{rootMargin:'250px'});io.observe(d)}else fill();
+ return d}
 
 /* picker */
 let modal=null;
@@ -48,7 +55,7 @@ function fillGrid(grid,opts){
  grid.innerHTML='';const cur=R.lpFormat();
  for(const [k,n,desc] of R.LPF){
   const a=document.createElement('article');a.className='lp-opt'+(opts.pick&&k===cur?' on':'');
-  a.appendChild(thumb(k,opts.h||260));
+  a.appendChild(lazyThumb(k,opts.h||260));
   const m=document.createElement('div');m.className='lp-meta';
   m.innerHTML='<b>'+esc(n)+(opts.pick&&k===cur?' <span class="lp-inuse">In use</span>':'')+'</b><p>'+esc(desc)+'</p><div class="lp-btns">'+(opts.pick?'<button type="button" class="primary" data-pick>Use this layout</button>':'')+'<button type="button" class="secondary" data-view>View full size</button></div>';
   a.appendChild(m);grid.appendChild(a);

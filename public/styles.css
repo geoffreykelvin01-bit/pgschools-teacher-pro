@@ -170,3 +170,6 @@ html,body,button,input,select,textarea,table,.ql,.ql-t{font-family:"Times New Ro
 .terms-chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.4;margin:6px 0 10px}.terms-chk input{width:20px;height:20px;margin-top:2px;flex:none}.terms-chk a{color:var(--link,#1b5fb5);text-decoration:underline}
 .lv-info .lv-back-app{display:inline-block}.lv-info [data-lv],.lv-info .lv-actions,.lv-info .lv-note,.lv-info .lv-final .lv-contact+.lv-contact{display:none!important}.lv-info .lv-back-app{display:inline-block!important}
 .lv-info .lv-final h2{display:none}
+
+#bootSplash{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:var(--bg,#f5f7fb);color:var(--head,#082d68);text-align:center}
+#bootSplash img{width:84px;height:84px;object-fit:contain;border-radius:18px}#bootSplash b{font-size:22px}#bootSplash span{color:var(--muted,#5b6b82);font-size:16px}

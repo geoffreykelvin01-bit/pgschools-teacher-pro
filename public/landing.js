@@ -3,7 +3,8 @@
 const $=s=>document.querySelector(s),R=window.PGR,esc=R.esc;
 const VIEWS={landing:'#landingView',demo:'#demoView',auth:'#authView'};
 let view=null;
-function show(v){view=v;for(const k in VIEWS){const el=$(VIEWS[k]);if(el)el.classList.toggle('hidden',k!==v)}window.scrollTo(0,0);
+let demoReady=false;
+function show(v){view=v;if(v==='demo'&&!demoReady){demoReady=true;try{wireDemo($('#demoView'))}catch(e){console.error(e)}}for(const k in VIEWS){const el=$(VIEWS[k]);if(el)el.classList.toggle('hidden',k!==v)}window.scrollTo(0,0);
  if(v==='landing'||v==='demo')requestAnimationFrame(()=>R.fitThumbs(document))}
 function go(v,mode){history.pushState({k:'v',v},'');show(v);if(v==='auth'&&mode&&window.setAuth)setAuth(mode)}
 let info=false;
@@ -82,12 +83,16 @@ function wireDemo(el){
  el.querySelector('[data-dm=back]').onclick=()=>history.back();
 }
 
+/* ---------- start-up splash: shown at once, so the screen is never blank while we check the sign-in ---------- */
+function hideSplash(){const s=$('#bootSplash');if(s)s.remove()}
+setTimeout(()=>{if($('#bootSplash')&&typeof window.showAuth==='function'){try{window.showAuth()}catch{hideSplash();const a=$('#authView');if(a)a.classList.remove('hidden')}}},7000);
+
 /* ---------- build the views ---------- */
 function build(){
  if($('#landingView'))return;
  const L=landing(),D=demo(),auth=$('#authView');
  auth.before(L);auth.before(D);auth.classList.add('hidden');
- wireLanding(L);wireDemo(D);$('#lvBackApp').onclick=()=>history.back();
+ try{wireLanding(L)}catch(e){console.error(e)}$('#lvBackApp').onclick=()=>history.back();
  const back=document.createElement('button');back.type='button';back.className='text-btn auth-back';back.textContent='← Back';back.onclick=()=>history.back();
  auth.querySelector('.auth-card').prepend(back);
  document.addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b)return;const v=b.dataset.lv;
@@ -99,10 +104,10 @@ document.addEventListener('DOMContentLoaded',build);
 if(document.readyState!=='loading')build();
 
 const _showAuth=window.showAuth;
-window.showAuth=function(){_showAuth.apply(this,arguments);build();
+window.showAuth=function(){_showAuth.apply(this,arguments);hideSplash();try{build()}catch(e){console.error(e);$('#authView').classList.remove('hidden');return}
  const st=history.state;const keep=st&&st.k==='v'&&VIEWS[st.v]?st.v:'landing';
  if(!(st&&st.k==='v'))history.replaceState({k:'v',v:'landing'},'');
  show(keep)};
 const _showApp=window.showApp;
-window.showApp=function(){view=null;['#landingView','#demoView'].forEach(s=>{const e=$(s);if(e)e.classList.add('hidden')});return _showApp.apply(this,arguments)};
+window.showApp=function(){hideSplash();view=null;['#landingView','#demoView'].forEach(s=>{const e=$(s);if(e)e.classList.add('hidden')});return _showApp.apply(this,arguments)};
 })();

@@ -31,13 +31,7 @@ const _log=window.PGH&&PGH.log;if(_log){PGH.log=function(){Track.send('first_sav
 
 /* ---------- backup: nudge, share the file, Google Drive ---------- */
 const DAY=864e5,fmtDate=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-async function nudge(){
- try{const u=await PGStore.usage();let host=$('#backupNudge');
-  if(!host){host=document.createElement('div');host.id='backupNudge';host.className='note hidden';const st=$('#page-home .stats');st&&st.before(host)}
-  const last=await PGStore.kvGet('lastBackup');
-  const need=u.lessons>0&&(!last||Date.now()-last>14*DAY);
-  host.classList.toggle('hidden',!need);
-  if(need){host.innerHTML=(last?'Your last backup was on '+fmtDate(last)+'. ':'You have not made a backup yet. ')+'If this phone is lost, your lesson plans and remarks go with it. <button type="button" class="text-btn" id="nudgeGo">Back up now</button>';$('#nudgeGo').onclick=()=>go('device')}}catch{}}
+function nudge(){} /* the app already shows its own backup reminder on the home page */
 
 async function backupBlob(){const o=await PGStore.exportAll();return new Blob([JSON.stringify(o)],{type:'application/json'})}
 const msg=t=>{const m=$('#drvMsg');if(m)m.textContent=t};
